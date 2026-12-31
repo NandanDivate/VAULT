@@ -290,20 +290,37 @@ export function registerAuthRoutes(
 
   app.get('/auth/me', { preHandler: requireAuth }, async (req, reply) => {
     const session = req.session!;
-    const usageRes = await db.query<{ used_bytes: string | number | null }>(
-      `SELECT COALESCE(SUM(c.size), 0) AS used_bytes
-       FROM chunks c
-       JOIN files f ON f.id = c.file_id
-       WHERE f.owner_id = $1 AND f.status IN ('pending', 'ready')`,
-      [session.userId]
-    );
+    const [usageRes, poolRes] = await Promise.all([
+      db.query<{ used_bytes: string | number | null }>(
+        `SELECT COALESCE(SUM(c.size), 0) AS used_bytes
+         FROM chunks c
+         JOIN files f ON f.id = c.file_id
+         WHERE f.owner_id = $1 AND f.status IN ('pending', 'ready')`,
+        [session.userId]
+      ),
+      db.query<{ total_bytes: string | number | null }>(
+        `SELECT COALESCE(SUM(c.size), 0) AS total_bytes
+         FROM chunks c
+         JOIN files f ON f.id = c.file_id
+         WHERE f.status IN ('pending', 'ready')`
+      )
+    ]);
     const usedBytes = Number(usageRes.rows[0]?.used_bytes ?? 0);
+    const totalUsedRaw = Number(poolRes.rows[0]?.total_bytes ?? 0);
+    // Round global pool usage to the nearest 100 MiB to obscure individual small uploads/deletes
+    const ROUND_STEP = 100 * 1024 * 1024;
+    const poolUsedBytesRounded = Math.min(
+      config.totalStorageBytes,
+      Math.round(totalUsedRaw / ROUND_STEP) * ROUND_STEP
+    );
     return reply.send({
       userId: session.userId,
       email: session.email,
       wrappedVaultKey: session.wrappedVaultKey,
       usedBytes,
       quotaBytes: config.userQuotaBytes,
+      poolUsedBytesRounded,
+      poolQuotaBytes: config.totalStorageBytes,
       maxFileSizeBytes: config.maxFileSizeBytes
     });
   });

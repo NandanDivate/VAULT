@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  DEFAULT_TOTAL_STORAGE_BYTES,
   DEFAULT_USER_QUOTA_BYTES,
   MAX_FILE_SIZE_BYTES,
   PENDING_UPLOAD_TTL_MS,
@@ -28,6 +29,7 @@ export interface AppConfig {
   secureCookies: boolean;
   maxFileSizeBytes: number;
   userQuotaBytes: number;
+  totalStorageBytes: number;
   storageBackend?: 'nodes' | 's3';
   s3?: S3BackendConfig;
   replicaCount: number;
@@ -139,6 +141,7 @@ export function loadConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AppConf
     secureCookies: env['SECURE_COOKIES'] !== 'false',
     maxFileSizeBytes: parseIntEnv(env['MAX_FILE_SIZE_BYTES'], MAX_FILE_SIZE_BYTES),
     userQuotaBytes: parseIntEnv(env['USER_QUOTA_BYTES'], DEFAULT_USER_QUOTA_BYTES),
+    totalStorageBytes: parseIntEnv(env['TOTAL_STORAGE_BYTES'], DEFAULT_TOTAL_STORAGE_BYTES),
     storageBackend,
     s3,
     replicaCount: parseIntEnv(env['REPLICA_COUNT'], storageBackend === 's3' ? 1 : 3),

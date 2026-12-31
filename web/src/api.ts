@@ -83,6 +83,8 @@ export const api = {
       wrappedVaultKey: string;
       usedBytes: number;
       quotaBytes: number;
+      poolUsedBytesRounded: number;
+      poolQuotaBytes: number;
       maxFileSizeBytes: number;
     }>('/auth/me');
   },

@@ -49,6 +49,8 @@ export function App() {
   const [files, setFiles] = useState<DecryptedFileItem[]>([]);
   const [usedBytes, setUsedBytes] = useState(0);
   const [quotaBytes, setQuotaBytes] = useState(500 * 1024 * 1024);
+  const [poolUsedBytesRounded, setPoolUsedBytesRounded] = useState(0);
+  const [poolQuotaBytes, setPoolQuotaBytes] = useState(5_000_000_000);
   const [maxFileSizeBytes, setMaxFileSizeBytes] = useState(MAX_FILE_SIZE_BYTES);
   const [progress, setProgress] = useState<{ label: string; percent: number } | null>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -73,6 +75,8 @@ export function App() {
     const [me, list] = await Promise.all([api.me(), api.listFiles()]);
     setUsedBytes(me.usedBytes);
     setQuotaBytes(me.quotaBytes);
+    setPoolUsedBytesRounded(me.poolUsedBytesRounded);
+    setPoolQuotaBytes(me.poolQuotaBytes);
     setMaxFileSizeBytes(me.maxFileSizeBytes);
     const decrypted = await decryptFileList(activeSession, list.files);
     setFiles(decrypted);
@@ -683,6 +687,10 @@ export function App() {
   }
 
   const quotaPct = quotaBytes > 0 ? Math.min(100, Math.round((usedBytes / quotaBytes) * 100)) : 0;
+  const poolPct =
+    poolQuotaBytes > 0 ? Math.min(100, Math.round((poolUsedBytesRounded / poolQuotaBytes) * 100)) : 0;
+  const poolFreeApproxBytes = Math.max(0, poolQuotaBytes - poolUsedBytesRounded);
+  const formatDecimalGB = (bytes: number) => `${(bytes / 1_000_000_000).toFixed(1)} GB`;
 
   return (
     <div className="app-shell">
@@ -759,13 +767,28 @@ export function App() {
           <>
             <section className="panel">
               <div className="status-row">
-                <span>Storage quota</span>
+                <span>Your storage quota</span>
                 <span className="status-value">
                   {formatBytes(usedBytes)} / {formatBytes(quotaBytes)} ({quotaPct}%)
                 </span>
               </div>
               <div className="progress-track">
                 <div className="progress-fill" style={{ width: `${quotaPct}%` }} />
+              </div>
+
+              <div className="quota-divider" />
+
+              <div className="status-row">
+                <span>Shared free pool (rounded)</span>
+                <span className="status-value">
+                  ~{formatDecimalGB(poolFreeApproxBytes)} free of {formatDecimalGB(poolQuotaBytes)} ({poolPct}% used)
+                </span>
+              </div>
+              <div className="progress-track">
+                <div
+                  className={`progress-fill ${poolPct >= 90 ? 'progress-fill-warn' : ''}`}
+                  style={{ width: `${poolPct}%` }}
+                />
               </div>
             </section>
 

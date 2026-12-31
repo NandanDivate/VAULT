@@ -655,4 +655,66 @@ describe('full distributed cluster integration tests (section 11)', () => {
       await cluster.destroy();
     }
   });
+
+  it('rounds global pool usage and blocks uploads with 507 when pool cap is reached', async () => {
+    const cluster = await createTestCluster(3, {
+      totalStorageBytes: 100_000 // ~97 KiB cap (smaller than two 64 KiB padded chunks)
+    });
+    try {
+      const alice = await registerUser(cluster, 'pool-a@example.com', 'pool-strong-pass-1');
+      const bob = await registerUser(cluster, 'pool-b@example.com', 'pool-strong-pass-2');
+
+      // First upload (~65,564 bytes encrypted) fits inside 100,000 byte pool
+      await uploadBuffer(cluster, alice, utf8Encode('small file'), 'fits.txt');
+
+      // /auth/me rounds global pool usage to nearest 100 MiB (so 65 KB shows as 0, never exact)
+      const meRes = await cluster.app.inject({
+        method: 'GET',
+        url: '/auth/me',
+        headers: { cookie: bob.cookie }
+      });
+      expect(meRes.statusCode).toBe(200);
+      expect(meRes.json().poolUsedBytesRounded).toBe(0);
+      expect(meRes.json().poolQuotaBytes).toBe(100_000);
+
+      // Second upload from Bob exceeds global pool -> chunk PUT rejected with 507
+      const fileId = randomUuid();
+      const rawFk = randomBytes(32);
+      const fk = await importAesGcmKey(rawFk, false);
+      const createRes = await cluster.app.inject({
+        method: 'POST',
+        url: '/files',
+        headers: { origin: cluster.origin, cookie: bob.cookie },
+        payload: {
+          id: fileId,
+          chunkCount: 1,
+          wrappedFileKey: await wrapFileKey(bob.vaultKey, bob.userId, fileId, rawFk),
+          encryptedMetadata: await encryptMetadata(fk, fileId, {
+            filename: 'blocked.txt',
+            mimeType: 'text/plain',
+            size: 5,
+            chunkCount: 1
+          })
+        }
+      });
+      expect(createRes.statusCode).toBe(201);
+
+      const encChunk = await encryptChunk(fk, fileId, 0, 1, utf8Encode('hello'));
+      const digest = await sha256Hex(encChunk);
+      const putRes = await cluster.app.inject({
+        method: 'PUT',
+        url: `/files/${fileId}/chunks/0`,
+        headers: {
+          origin: cluster.origin,
+          cookie: bob.cookie,
+          'content-type': 'application/octet-stream',
+          [CHUNK_SHA256_HEADER]: digest
+        },
+        payload: Buffer.from(encChunk)
+      });
+      expect(putRes.statusCode).toBe(507);
+    } finally {
+      await cluster.destroy();
+    }
+  });
 });

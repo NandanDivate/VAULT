@@ -272,6 +272,7 @@ All limits and intervals are configured via environment variables (see [.env.exa
 | `STORAGE_BACKEND` | `nodes` | `nodes` (6 Fastify nodes) or `s3` (S3/R2/Neon Object Storage) |
 | `MAX_FILE_SIZE_BYTES` | `104857600` (100 MiB) | Maximum upload size |
 | `USER_QUOTA_BYTES` | `524288000` (500 MiB) | Per-user encrypted storage quota |
+| `TOTAL_STORAGE_BYTES` | `5000000000` (5 GB) | Global shared pool cap (rounded to 100 MiB in UI; returns `507` when full) |
 | `REPLICA_COUNT` | `3` (`1` for `s3`) | Target healthy replicas per chunk |
 | `MIN_WRITE_REPLICAS` | `2` (`1` for `s3`) | Minimum confirmed replicas for upload |
 | `HEARTBEAT_INTERVAL_MS` | `5000` | Node health poll interval |

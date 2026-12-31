@@ -77,16 +77,28 @@ export function registerFileRoutes(
       return reply.code(400).send({ error: `Chunk count exceeds limit of ${maxChunkCount}` });
     }
 
-    const usageRes = await db.query<{ used_bytes: string | number | null }>(
-      `SELECT COALESCE(SUM(c.size), 0) AS used_bytes
-       FROM chunks c
-       JOIN files f ON f.id = c.file_id
-       WHERE f.owner_id = $1 AND f.status IN ('pending', 'ready')`,
-      [userId]
-    );
+    const [usageRes, poolRes] = await Promise.all([
+      db.query<{ used_bytes: string | number | null }>(
+        `SELECT COALESCE(SUM(c.size), 0) AS used_bytes
+         FROM chunks c
+         JOIN files f ON f.id = c.file_id
+         WHERE f.owner_id = $1 AND f.status IN ('pending', 'ready')`,
+        [userId]
+      ),
+      db.query<{ total_bytes: string | number | null }>(
+        `SELECT COALESCE(SUM(c.size), 0) AS total_bytes
+         FROM chunks c
+         JOIN files f ON f.id = c.file_id
+         WHERE f.status IN ('pending', 'ready')`
+      )
+    ]);
     const usedBytes = Number(usageRes.rows[0]?.used_bytes ?? 0);
     if (usedBytes >= config.userQuotaBytes) {
       return reply.code(413).send({ error: 'Storage quota exceeded' });
+    }
+    const poolUsedBytes = Number(poolRes.rows[0]?.total_bytes ?? 0);
+    if (poolUsedBytes >= config.totalStorageBytes) {
+      return reply.code(507).send({ error: 'Shared storage pool is full. No space remaining.' });
     }
 
     try {
@@ -177,17 +189,29 @@ export function registerFileRoutes(
         return reply.code(409).send({ error: 'Chunk already uploaded with different content' });
       }
 
-      // Quota enforcement
-      const usageRes = await db.query<{ used_bytes: string | number | null }>(
-        `SELECT COALESCE(SUM(c.size), 0) AS used_bytes
-         FROM chunks c
-         JOIN files f ON f.id = c.file_id
-         WHERE f.owner_id = $1 AND f.status IN ('pending', 'ready')`,
-        [userId]
-      );
+      // Quota enforcement (per-user and global pool)
+      const [usageRes, poolRes] = await Promise.all([
+        db.query<{ used_bytes: string | number | null }>(
+          `SELECT COALESCE(SUM(c.size), 0) AS used_bytes
+           FROM chunks c
+           JOIN files f ON f.id = c.file_id
+           WHERE f.owner_id = $1 AND f.status IN ('pending', 'ready')`,
+          [userId]
+        ),
+        db.query<{ total_bytes: string | number | null }>(
+          `SELECT COALESCE(SUM(c.size), 0) AS total_bytes
+           FROM chunks c
+           JOIN files f ON f.id = c.file_id
+           WHERE f.status IN ('pending', 'ready')`
+        )
+      ]);
       const usedBytes = Number(usageRes.rows[0]?.used_bytes ?? 0);
       if (usedBytes + body.byteLength > config.userQuotaBytes) {
         return reply.code(413).send({ error: 'Storage quota exceeded' });
+      }
+      const poolUsedBytes = Number(poolRes.rows[0]?.total_bytes ?? 0);
+      if (poolUsedBytes + body.byteLength > config.totalStorageBytes) {
+        return reply.code(507).send({ error: 'Shared storage pool is full. Upload cannot complete.' });
       }
 
       // Select healthy nodes favoring least used

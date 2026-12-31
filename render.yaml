@@ -23,6 +23,8 @@ services:
         value: "104857600"
       - key: USER_QUOTA_BYTES
         value: "524288000"
+      - key: TOTAL_STORAGE_BYTES
+        value: "5000000000"
       - key: DATABASE_URL
         sync: false
       - key: PRELOGIN_HMAC_SECRET

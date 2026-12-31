@@ -405,6 +405,15 @@ p.muted {
   background: var(--accent);
 }
 
+.progress-fill-warn {
+  background: var(--danger);
+}
+
+.quota-divider {
+  border-top: 1px solid var(--border);
+  margin: 0.85rem 0;
+}
+
 .upload-row {
   display: flex;
   align-items: center;
