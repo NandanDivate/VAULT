@@ -22,7 +22,7 @@ test('register, confirm recovery key, upload, reload locks vault, login, downloa
   await page.getByRole('button', { name: 'Continue' }).click();
 
   // Recovery key shown once
-  const recoveryBox = page.getByLabel('Recovery key');
+  const recoveryBox = page.getByLabel('Recovery key', { exact: true });
   await expect(recoveryBox).toBeVisible();
   const recoveryKeyText = (await recoveryBox.textContent())?.trim() ?? '';
   expect(recoveryKeyText.split('-')).toHaveLength(8);
