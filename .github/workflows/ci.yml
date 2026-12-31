@@ -6,7 +6,7 @@ on:
   pull_request:
 
 jobs:
-  verify:
+  unit-and-build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,3 +18,60 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+
+  postgres-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: vault_test
+          POSTGRES_USER: vault
+          POSTGRES_PASSWORD: vault_test_password
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd="pg_isready -U vault -d vault_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run build -w shared && npm run build -w node && npm run build -w api
+      - name: Run API & cluster tests against live PostgreSQL 16
+        env:
+          TEST_DATABASE_URL: postgres://vault:vault_test_password@127.0.0.1:5432/vault_test
+        run: npx vitest run api/src/auth.test.ts api/src/integration.test.ts
+
+  docker-and-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: ./scripts/setup.sh
+      - name: Validate and build Docker Compose stack
+        run: |
+          docker compose config -q
+          docker compose build
+      - run: npm ci
+      - run: npm run build
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run Playwright E2E against local stack
+        run: |
+          node scripts/run-local.mjs &
+          LOCAL_PID=$!
+          trap "kill $LOCAL_PID 2>/dev/null || true" EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:4173/api/health >/dev/null; then break; fi
+            sleep 1
+          done
+          VAULT_E2E_URL=http://127.0.0.1:4173 npm run test:e2e

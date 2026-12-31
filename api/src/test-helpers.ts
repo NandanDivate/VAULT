@@ -8,11 +8,24 @@ import { PGlite } from '@electric-sql/pglite';
 import type { FastifyInstance } from 'fastify';
 import { createStorageNodeApp } from '../../node/src/app.js';
 import type { AppConfig, StorageNodeConfig } from './config.js';
-import type { DbClient, DbExecutor, QueryResult } from './db.js';
+import { createPgDb, runMigrations, type DbClient, type DbExecutor, type QueryResult } from './db.js';
 import { createVaultApp, type VaultAppHandle } from './app.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const MIGRATIONS_DIR = join(__dirname, '..', 'migrations');
+
+export async function createTestDb(): Promise<DbClient> {
+  const externalUrl = process.env['TEST_DATABASE_URL'];
+  if (externalUrl) {
+    const db = createPgDb(externalUrl);
+    await runMigrations(db, MIGRATIONS_DIR);
+    await db.query(
+      'TRUNCATE TABLE replicas, chunks, files, recovery_tokens, sessions, nodes, users RESTART IDENTITY CASCADE'
+    );
+    return db;
+  }
+  return createPgliteTestDb();
+}
 
 export async function createPgliteTestDb(): Promise<DbClient> {
   const pg = new PGlite();
@@ -116,7 +129,7 @@ export async function createTestCluster(
     nodeConfigs.push({ id, url, secret });
   }
 
-  const db = await createPgliteTestDb();
+  const db = await createTestDb();
   const origin = 'https://localhost';
   const config: AppConfig = {
     port: 0,

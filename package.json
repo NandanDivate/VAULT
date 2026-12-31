@@ -11,6 +11,7 @@
   ],
   "scripts": {
     "build": "npm run build -w shared && npm run build -w node && npm run build -w api && npm run build -w web",
+    "dev:local": "node scripts/run-local.mjs",
     "typecheck": "npm run typecheck -w shared && npm run typecheck -w node && npm run typecheck -w api && npm run typecheck -w web",
     "test": "vitest run",
     "test:watch": "vitest",

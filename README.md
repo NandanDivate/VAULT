@@ -33,8 +33,25 @@ Storage Nodes 1–6 (Fastify + local volume) ◄─── internal network only
 
 ## Local Development & Tests
 
+### Without Docker (Windows / macOS / Linux)
+
+Generate `.env` on Windows PowerShell (optional, for Docker later):
+```powershell
+.\scripts\setup.ps1
+```
+
+Build and run the full stack locally (6 Fastify storage nodes + persisted PostgreSQL WASM + coordinator API + strict-CSP web proxy on `http://127.0.0.1:4173`):
 ```sh
 npm ci
+npm run build
+npm run dev:local
+```
+
+> `dev:local` runs over plain HTTP (`secureCookies: false`) with data persisted in `.local-vault/` (gitignored). Use Docker Compose + Caddy for HTTPS production-like operation.
+
+### Automated Tests
+
+```sh
 npm run ci          # runs typecheck + build + Vitest unit/cluster integration tests
 ```
 
