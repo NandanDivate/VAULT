@@ -60,3 +60,8 @@ Architectural and implementation decisions made where `build.md` leaves details 
 13. **Encrypted rename & readiness probe**
     - `PATCH /files/:id/metadata` updates only `encrypted_metadata` for an owned `ready` file. Because `metaAad(fileId)` binds only `fileId`, renaming a file re-encrypts metadata client-side with a fresh random 12-byte IV without touching or re-encrypting any stored chunks.
     - `GET /ready` verifies PostgreSQL connectivity (`SELECT 1`) and confirms at least `MIN_WRITE_REPLICAS` nodes are currently `healthy`, returning `503` otherwise (complementing the `GET /health` liveness endpoint).
+
+14. **Optional S3/R2 storage backend (`STORAGE_BACKEND=s3`)**
+    - Keeps the default `STORAGE_BACKEND=nodes` (6 Fastify storage nodes, 3 replicas) intact for Docker Compose and all cluster tests.
+    - Adds `S3StorageNodeClient` (`@aws-sdk/client-s3`) behind the shared `BlobStorageClient` interface so free-tier/managed deployments can store encrypted chunks in Cloudflare R2 / S3 / Backblaze B2 under `chunks/<32-hex-id>` only (no user IDs, filenames, or file IDs), defaulting `REPLICA_COUNT=1` and `MIN_WRITE_REPLICAS=1`.
+    - Pairs with `functions/api/[[path]].ts` on Cloudflare Pages to proxy `/api/*` same-origin, preserving `HttpOnly; Secure; SameSite=Strict` cookies and strict CSP (`connect-src 'self'`).

@@ -15,7 +15,34 @@ export interface NodeVerifyResponse {
   sha256: string;
 }
 
-export class StorageNodeClient {
+export interface BlobStorageClient {
+  listNodes(): StorageNodeConfig[];
+  checkHealth(nodeId: string): Promise<NodeHealthResponse>;
+  putBlob(nodeId: string, chunkId: string, data: Buffer, sha256Hex: string): Promise<void>;
+  getBlob(
+    nodeId: string,
+    chunkId: string
+  ): Promise<{ ok: true; data: Buffer } | { ok: false; reason: 'missing' | 'error'; status?: number }>;
+  getVerifiedBlob(
+    nodeId: string,
+    chunkId: string,
+    expectedSha256: string,
+    expectedSize: number
+  ): Promise<
+    | { ok: true; data: Buffer }
+    | { ok: false; reason: 'missing' | 'corrupt' | 'unreachable' }
+  >;
+  verifyBlob(
+    nodeId: string,
+    chunkId: string
+  ): Promise<
+    | { ok: true; result: NodeVerifyResponse }
+    | { ok: false; reason: 'missing' | 'unreachable' }
+  >;
+  deleteBlob(nodeId: string, chunkId: string): Promise<boolean>;
+}
+
+export class StorageNodeClient implements BlobStorageClient {
   private readonly nodeMap = new Map<string, StorageNodeConfig>();
   private readonly timeoutMs: number;
 

@@ -1,6 +1,6 @@
 import type { AppConfig } from './config.js';
 import type { DbClient } from './db.js';
-import type { StorageNodeClient } from './nodes.js';
+import type { BlobStorageClient } from './nodes.js';
 
 export interface MaintenanceStats {
   heartbeatsOk: number;
@@ -22,7 +22,7 @@ export class MaintenanceCoordinator {
   constructor(
     private readonly db: DbClient,
     private readonly config: AppConfig,
-    private readonly nodeClient: StorageNodeClient
+    private readonly nodeClient: BlobStorageClient
   ) {}
 
   async syncNodes(): Promise<void> {

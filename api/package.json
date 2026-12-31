@@ -10,6 +10,7 @@
     "start": "node dist/server.js"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1200.0",
     "@fastify/cookie": "11.1.6",
     "@vault/shared": "1.0.0",
     "argon2": "0.45.3",

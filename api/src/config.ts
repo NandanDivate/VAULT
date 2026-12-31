@@ -6,6 +6,7 @@ import {
   SESSION_ABSOLUTE_MS,
   SESSION_IDLE_MS
 } from '@vault/shared';
+import type { S3BackendConfig } from './s3-node.js';
 
 export interface StorageNodeConfig {
   id: string;
@@ -27,6 +28,8 @@ export interface AppConfig {
   secureCookies: boolean;
   maxFileSizeBytes: number;
   userQuotaBytes: number;
+  storageBackend?: 'nodes' | 's3';
+  s3?: S3BackendConfig;
   replicaCount: number;
   minWriteReplicas: number;
   heartbeatIntervalMs: number;
@@ -78,21 +81,47 @@ export function loadConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AppConf
     throw new Error('PRELOGIN_HMAC_SECRET must be set and at least 32 characters');
   }
 
-  const rawNodes = env['STORAGE_NODES_JSON'];
+  const storageBackendRaw = env['STORAGE_BACKEND'] ?? 'nodes';
+  if (storageBackendRaw !== 'nodes' && storageBackendRaw !== 's3') {
+    throw new Error(`Invalid STORAGE_BACKEND: ${storageBackendRaw}`);
+  }
+  const storageBackend: 'nodes' | 's3' = storageBackendRaw;
+
   let nodes: StorageNodeConfig[] = [];
-  if (rawNodes) {
-    const parsed = z.array(nodeEntrySchema).parse(JSON.parse(rawNodes));
-    nodes = parsed.map((entry) => {
-      const secret = entry.secret ?? (entry.secretEnv ? env[entry.secretEnv] : undefined);
-      if (!secret || secret.length < 16) {
-        throw new Error(`Missing or short secret for storage node ${entry.id}`);
-      }
-      return {
-        id: entry.id,
-        url: entry.url.replace(/\/+$/, ''),
-        secret
-      };
-    });
+  let s3: S3BackendConfig | undefined;
+
+  if (storageBackend === 's3') {
+    const bucket = env['S3_BUCKET'];
+    const accessKeyId = env['S3_ACCESS_KEY_ID'];
+    const secretAccessKey = env['S3_SECRET_ACCESS_KEY'];
+    if (!bucket || !accessKeyId || !secretAccessKey) {
+      throw new Error('S3_BUCKET, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY are required when STORAGE_BACKEND=s3');
+    }
+    s3 = {
+      bucket,
+      region: env['S3_REGION'] ?? 'auto',
+      endpoint: env['S3_ENDPOINT'] || undefined,
+      accessKeyId,
+      secretAccessKey,
+      forcePathStyle: env['S3_FORCE_PATH_STYLE'] === 'true',
+      keyPrefix: env['S3_KEY_PREFIX'] ?? 'chunks/'
+    };
+  } else {
+    const rawNodes = env['STORAGE_NODES_JSON'];
+    if (rawNodes) {
+      const parsed = z.array(nodeEntrySchema).parse(JSON.parse(rawNodes));
+      nodes = parsed.map((entry) => {
+        const secret = entry.secret ?? (entry.secretEnv ? env[entry.secretEnv] : undefined);
+        if (!secret || secret.length < 16) {
+          throw new Error(`Missing or short secret for storage node ${entry.id}`);
+        }
+        return {
+          id: entry.id,
+          url: entry.url.replace(/\/+$/, ''),
+          secret
+        };
+      });
+    }
   }
 
   const publicOriginRaw = env['PUBLIC_ORIGIN'] ?? 'https://localhost';
@@ -110,8 +139,10 @@ export function loadConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AppConf
     secureCookies: env['SECURE_COOKIES'] !== 'false',
     maxFileSizeBytes: parseIntEnv(env['MAX_FILE_SIZE_BYTES'], MAX_FILE_SIZE_BYTES),
     userQuotaBytes: parseIntEnv(env['USER_QUOTA_BYTES'], DEFAULT_USER_QUOTA_BYTES),
-    replicaCount: parseIntEnv(env['REPLICA_COUNT'], 3),
-    minWriteReplicas: parseIntEnv(env['MIN_WRITE_REPLICAS'], 2),
+    storageBackend,
+    s3,
+    replicaCount: parseIntEnv(env['REPLICA_COUNT'], storageBackend === 's3' ? 1 : 3),
+    minWriteReplicas: parseIntEnv(env['MIN_WRITE_REPLICAS'], storageBackend === 's3' ? 1 : 2),
     heartbeatIntervalMs: parseIntEnv(env['HEARTBEAT_INTERVAL_MS'], 5000),
     nodeDeadAfterMs: parseIntEnv(env['NODE_DEAD_AFTER_MS'], 30000),
     repairIntervalMs: parseIntEnv(env['REPAIR_INTERVAL_MS'], 10000),

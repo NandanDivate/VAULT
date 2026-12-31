@@ -13,7 +13,7 @@ import {
 import type { AppConfig } from './config.js';
 import type { DbClient } from './db.js';
 import { createRequireAuth } from './auth.js';
-import type { StorageNodeClient } from './nodes.js';
+import type { BlobStorageClient } from './nodes.js';
 import { sha256HexNode } from './security.js';
 
 interface FileRow {
@@ -61,7 +61,7 @@ export function registerFileRoutes(
   app: FastifyInstance,
   db: DbClient,
   config: AppConfig,
-  nodeClient: StorageNodeClient
+  nodeClient: BlobStorageClient
 ): void {
   const requireAuth = createRequireAuth(db, config);
   const maxChunkCount = calculateChunkCount(config.maxFileSizeBytes, config.maxFileSizeBytes);

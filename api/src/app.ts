@@ -6,13 +6,14 @@ import type { DbClient } from './db.js';
 import { registerAuthRoutes } from './auth.js';
 import { registerFileRoutes } from './files.js';
 import { MaintenanceCoordinator } from './maintenance.js';
-import { StorageNodeClient } from './nodes.js';
+import { StorageNodeClient, type BlobStorageClient } from './nodes.js';
+import { S3StorageNodeClient } from './s3-node.js';
 import { SlidingWindowRateLimiter, isOriginAllowed } from './security.js';
 
 export interface VaultAppHandle {
   app: FastifyInstance;
   maintenance: MaintenanceCoordinator;
-  nodeClient: StorageNodeClient;
+  nodeClient: BlobStorageClient;
 }
 
 export async function createVaultApp(
@@ -60,7 +61,10 @@ export async function createVaultApp(
   });
 
   const limiter = new SlidingWindowRateLimiter();
-  const nodeClient = new StorageNodeClient(config.nodes);
+  const nodeClient: BlobStorageClient =
+    config.storageBackend === 's3' && config.s3
+      ? new S3StorageNodeClient(config.s3)
+      : new StorageNodeClient(config.nodes);
   const maintenance = new MaintenanceCoordinator(db, config, nodeClient);
   await maintenance.syncNodes();
 
