@@ -16,6 +16,20 @@ export interface DbClient extends DbExecutor {
   close(): Promise<void>;
 }
 
+function normalizePgResult<T>(
+  res: pg.QueryResult | pg.QueryResult[]
+): QueryResult<T> {
+  if (Array.isArray(res)) {
+    const last = res[res.length - 1];
+    const rows = (last?.rows ?? []) as T[];
+    return { rows, rowCount: last?.rowCount ?? rows.length };
+  }
+  return {
+    rows: res.rows as T[],
+    rowCount: res.rowCount ?? res.rows.length
+  };
+}
+
 export function createPgDb(connectionString: string): DbClient {
   const pool = new pg.Pool({ connectionString, max: 20 });
 
@@ -25,10 +39,7 @@ export function createPgDb(connectionString: string): DbClient {
       params?: readonly unknown[]
     ): Promise<QueryResult<T>> {
       const res = await pool.query(text, params ? [...params] : undefined);
-      return {
-        rows: res.rows as T[],
-        rowCount: res.rowCount ?? res.rows.length
-      };
+      return normalizePgResult<T>(res as pg.QueryResult | pg.QueryResult[]);
     },
     async transaction<T>(fn: (tx: DbExecutor) => Promise<T>): Promise<T> {
       const client = await pool.connect();
@@ -40,10 +51,7 @@ export function createPgDb(connectionString: string): DbClient {
             params?: readonly unknown[]
           ): Promise<QueryResult<R>> {
             const res = await client.query(text, params ? [...params] : undefined);
-            return {
-              rows: res.rows as R[],
-              rowCount: res.rowCount ?? res.rows.length
-            };
+            return normalizePgResult<R>(res as pg.QueryResult | pg.QueryResult[]);
           }
         };
         const result = await fn(tx);

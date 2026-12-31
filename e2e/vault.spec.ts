@@ -43,7 +43,7 @@ test('register, confirm recovery key, upload, reload locks vault, login, downloa
     mimeType: 'text/plain',
     buffer: content
   });
-  await expect(page.getByText('e2e-sample.txt')).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'e2e-sample.txt', exact: true })).toBeVisible();
 
   // Verify no keys leaked into localStorage or sessionStorage
   const storageKeys = await page.evaluate(() => ({
@@ -61,7 +61,7 @@ test('register, confirm recovery key, upload, reload locks vault, login, downloa
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByText('e2e-sample.txt')).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'e2e-sample.txt', exact: true })).toBeVisible();
 
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download' }).click();
@@ -73,7 +73,7 @@ test('register, confirm recovery key, upload, reload locks vault, login, downloa
 
   // Mobile viewport sanity check
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByText('e2e-sample.txt')).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'e2e-sample.txt', exact: true })).toBeVisible();
 
   // Delete file
   page.once('dialog', (dialog) => dialog.accept());
