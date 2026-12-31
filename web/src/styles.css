@@ -505,6 +505,74 @@ p.muted {
   font-size: 0.9rem;
 }
 
+.btn-group {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.btn-group .btn {
+  flex: 1;
+}
+
+.toolbar {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.toolbar input,
+.toolbar select {
+  padding: 0.42rem 0.65rem;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 0.84rem;
+  font-family: inherit;
+}
+
+.toolbar input {
+  min-width: 190px;
+}
+
+.toolbar input:focus,
+.toolbar select:focus {
+  outline: 2px solid var(--text);
+  outline-offset: -1px;
+  border-color: var(--text);
+}
+
+.inline-rename {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.inline-rename input {
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--text);
+  border-radius: var(--radius);
+  font-size: 0.86rem;
+  font-family: inherit;
+  min-width: 160px;
+  flex: 1;
+}
+
+.progress-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.45rem;
+}
+
+.progress-head .status-row {
+  flex: 1;
+  margin-bottom: 0;
+}
+
 .footer-note {
   font-size: 0.78rem;
   color: var(--text-muted);

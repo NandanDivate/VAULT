@@ -29,7 +29,7 @@ Storage Nodes 1–6 (Fastify + local volume) ◄─── internal network only
    ```
 3. Open `https://localhost` in your browser and accept Caddy's local self-signed TLS certificate (`tls internal`).
 
-> Only the `proxy` container exposes ports (`80`, `443`). PostgreSQL and `node1`–`node6` stay on the private Docker `internal` network.
+> Only the `proxy` container exposes ports (`80`, `443`). PostgreSQL and `node1`–`node6` stay on the private Docker `internal` network. For a public domain with automatic Let's Encrypt TLS, mount [Caddyfile.prod](Caddyfile.prod) instead of `Caddyfile` and set `VAULT_DOMAIN` + `PUBLIC_ORIGIN=https://<your-domain>`.
 
 ## Local Development & Tests
 
@@ -91,6 +91,13 @@ All limits and intervals live in `.env` (see `.env.example`):
 ## Backup and Restore
 
 ### Backup
+
+Run the automated backup script (saves `postgres.dump`, `.env`, and `node1`–`node6` volume tarballs with `0600` permissions):
+```sh
+./scripts/backup.sh
+```
+
+Or run the commands manually:
 
 1. **PostgreSQL database** (holds user auth hashes, wrapped keys, encrypted metadata, chunk manifests):
    ```sh

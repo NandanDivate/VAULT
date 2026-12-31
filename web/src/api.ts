@@ -146,7 +146,13 @@ export const api = {
     });
   },
 
-  async uploadChunk(fileId: string, index: number, data: Uint8Array, sha256Hex: string) {
+  async uploadChunk(
+    fileId: string,
+    index: number,
+    data: Uint8Array,
+    sha256Hex: string,
+    signal?: AbortSignal
+  ) {
     const res = await fetch(
       `${API_BASE}/files/${encodeURIComponent(fileId)}/chunks/${index}`,
       {
@@ -156,7 +162,8 @@ export const api = {
           'Content-Type': 'application/octet-stream',
           [CHUNK_SHA256_HEADER]: sha256Hex
         },
-        body: new Uint8Array(data)
+        body: new Uint8Array(data),
+        signal
       }
     );
     if (!res.ok) {
@@ -165,19 +172,20 @@ export const api = {
     return res.json();
   },
 
-  completeFile(fileId: string) {
+  completeFile(fileId: string, signal?: AbortSignal) {
     return requestJson<{ id: string; status: string; chunkCount: number }>(
       `/files/${encodeURIComponent(fileId)}/complete`,
-      { method: 'POST' }
+      { method: 'POST', signal }
     );
   },
 
-  async downloadChunk(fileId: string, index: number): Promise<Uint8Array> {
+  async downloadChunk(fileId: string, index: number, signal?: AbortSignal): Promise<Uint8Array> {
     const res = await fetch(
       `${API_BASE}/files/${encodeURIComponent(fileId)}/chunks/${index}`,
       {
         method: 'GET',
-        credentials: 'same-origin'
+        credentials: 'same-origin',
+        signal
       }
     );
     if (!res.ok) {
@@ -185,6 +193,16 @@ export const api = {
     }
     const buf = await res.arrayBuffer();
     return new Uint8Array(buf);
+  },
+
+  updateMetadata(fileId: string, encryptedMetadata: string) {
+    return requestJson<{ id: string; ok: boolean }>(
+      `/files/${encodeURIComponent(fileId)}/metadata`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ encryptedMetadata })
+      }
+    );
   },
 
   deleteFile(fileId: string) {

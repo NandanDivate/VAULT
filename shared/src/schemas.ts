@@ -80,6 +80,10 @@ export const createFileRequestSchema = z.object({
   encryptedMetadata: base64Schema.max(MAX_METADATA_ENCODED_BYTES)
 });
 
+export const updateMetadataRequestSchema = z.object({
+  encryptedMetadata: base64Schema.max(MAX_METADATA_ENCODED_BYTES)
+});
+
 export interface FileRecordSummary {
   id: string;
   status: 'pending' | 'ready' | 'deleting';

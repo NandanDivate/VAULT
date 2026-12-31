@@ -323,7 +323,8 @@ export async function uploadEncryptedFile(
   session: VaultSession,
   file: File,
   maxFileSizeBytes = MAX_FILE_SIZE_BYTES,
-  onProgress?: (info: { phase: string; current: number; total: number; percent: number }) => void
+  onProgress?: (info: { phase: string; current: number; total: number; percent: number }) => void,
+  signal?: AbortSignal
 ): Promise<void> {
   if (file.size > maxFileSizeBytes) {
     throw new Error(`File exceeds maximum allowed size (${Math.round(maxFileSizeBytes / (1024 * 1024))} MiB)`);
@@ -343,6 +344,8 @@ export async function uploadEncryptedFile(
     chunkCount
   });
 
+  if (signal?.aborted) throw new DOMException('Upload cancelled', 'AbortError');
+
   await api.createFile({
     id: fileId,
     chunkCount,
@@ -351,6 +354,7 @@ export async function uploadEncryptedFile(
   });
 
   for (let i = 0; i < chunkCount; i++) {
+    if (signal?.aborted) throw new DOMException('Upload cancelled', 'AbortError');
     onProgress?.({
       phase: `Encrypting chunk ${i + 1} of ${chunkCount}`,
       current: i,
@@ -375,11 +379,15 @@ export async function uploadEncryptedFile(
     let lastErr: unknown;
     let uploaded = false;
     for (let attempt = 0; attempt < 3; attempt++) {
+      if (signal?.aborted) throw new DOMException('Upload cancelled', 'AbortError');
       try {
-        await api.uploadChunk(fileId, i, encryptedBytes, digest);
+        await api.uploadChunk(fileId, i, encryptedBytes, digest, signal);
         uploaded = true;
         break;
       } catch (err) {
+        if (signal?.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+          throw new DOMException('Upload cancelled', 'AbortError');
+        }
         lastErr = err;
         if (attempt < 2) {
           await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
@@ -397,7 +405,7 @@ export async function uploadEncryptedFile(
     total: chunkCount,
     percent: 99
   });
-  await api.completeFile(fileId);
+  await api.completeFile(fileId, signal);
   onProgress?.({
     phase: 'Done',
     current: chunkCount,
@@ -411,10 +419,34 @@ function sanitizeDownloadFilename(name: string): string {
   return cleaned || 'download';
 }
 
+export async function renameEncryptedFile(
+  session: VaultSession,
+  item: DecryptedFileItem,
+  newFilename: string
+): Promise<void> {
+  const trimmed = newFilename.trim();
+  if (!trimmed) {
+    throw new Error('Filename cannot be empty');
+  }
+  const fileKey = await unwrapFileKey(
+    session.vaultKey,
+    session.userId,
+    item.summary.id,
+    item.summary.wrappedFileKey
+  );
+  const updatedMetadata: FileMetadata = {
+    ...item.metadata,
+    filename: trimmed
+  };
+  const encryptedMetadata = await encryptMetadata(fileKey, item.summary.id, updatedMetadata);
+  await api.updateMetadata(item.summary.id, encryptedMetadata);
+}
+
 export async function downloadDecryptedFile(
   session: VaultSession,
   fileId: string,
-  onProgress?: (info: { phase: string; current: number; total: number; percent: number }) => void
+  onProgress?: (info: { phase: string; current: number; total: number; percent: number }) => void,
+  signal?: AbortSignal
 ): Promise<void> {
   const summary = await api.getFile(fileId);
   const fileKey = await unwrapFileKey(
@@ -432,6 +464,7 @@ export async function downloadDecryptedFile(
   let totalBytes = 0;
 
   for (let i = 0; i < meta.chunkCount; i++) {
+    if (signal?.aborted) throw new DOMException('Download cancelled', 'AbortError');
     onProgress?.({
       phase: `Downloading & verifying chunk ${i + 1} of ${meta.chunkCount}`,
       current: i + 1,
@@ -439,7 +472,7 @@ export async function downloadDecryptedFile(
       percent: Math.round((i / meta.chunkCount) * 100)
     });
 
-    const encryptedChunk = await api.downloadChunk(fileId, i);
+    const encryptedChunk = await api.downloadChunk(fileId, i, signal);
     const decPadded = await decryptChunk(fileKey, fileId, i, meta.chunkCount, encryptedChunk);
     const plain =
       i === meta.chunkCount - 1
@@ -451,6 +484,8 @@ export async function downloadDecryptedFile(
     plainParts.push(standalone);
     totalBytes += standalone.byteLength;
   }
+
+  if (signal?.aborted) throw new DOMException('Download cancelled', 'AbortError');
 
   if (totalBytes !== meta.size) {
     throw new Error('Reconstructed file size mismatch; download aborted');

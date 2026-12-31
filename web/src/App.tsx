@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MAX_FILE_SIZE_BYTES, MIN_PASSWORD_LENGTH } from '@vault/shared';
 import { ApiError, api } from './api';
 import {
@@ -8,12 +8,14 @@ import {
   loginWithPassword,
   prepareRegistration,
   recoverAccount,
+  renameEncryptedFile,
   uploadEncryptedFile,
   type DecryptedFileItem,
   type VaultSession
 } from './cryptoClient';
 
 type Screen = 'login' | 'register' | 'recovery' | 'files' | 'settings';
+type SortMode = 'date-desc' | 'name-asc' | 'size-desc';
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return '0 B';
@@ -50,7 +52,12 @@ export function App() {
   const [maxFileSizeBytes, setMaxFileSizeBytes] = useState(MAX_FILE_SIZE_BYTES);
   const [progress, setProgress] = useState<{ label: string; percent: number } | null>(null);
   const [dragActive, setDragActive] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortMode, setSortMode] = useState<SortMode>('date-desc');
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   // Settings form
   const [currentPassword, setCurrentPassword] = useState('');
@@ -198,18 +205,31 @@ export function App() {
   const handleUpload = async (file: File) => {
     if (!session || busy) return;
     clearFeedback();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setBusy(true);
     try {
-      await uploadEncryptedFile(session, file, maxFileSizeBytes, (info) => {
-        setProgress({ label: info.phase, percent: info.percent });
-      });
+      await uploadEncryptedFile(
+        session,
+        file,
+        maxFileSizeBytes,
+        (info) => {
+          setProgress({ label: info.phase, percent: info.percent });
+        },
+        controller.signal
+      );
       setProgress(null);
       setNotice(`Uploaded "${file.name}".`);
       await refreshFiles(session);
     } catch (err) {
       setProgress(null);
-      setError(err instanceof Error ? err.message : 'Upload failed');
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setNotice('Upload cancelled.');
+      } else {
+        setError(err instanceof Error ? err.message : 'Upload failed');
+      }
     } finally {
+      abortRef.current = null;
       setBusy(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
@@ -218,19 +238,57 @@ export function App() {
   const handleDownload = async (item: DecryptedFileItem) => {
     if (!session || busy) return;
     clearFeedback();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setBusy(true);
     try {
-      await downloadDecryptedFile(session, item.summary.id, (info) => {
-        setProgress({ label: info.phase, percent: info.percent });
-      });
+      await downloadDecryptedFile(
+        session,
+        item.summary.id,
+        (info) => {
+          setProgress({ label: info.phase, percent: info.percent });
+        },
+        controller.signal
+      );
       setProgress(null);
     } catch (err) {
       setProgress(null);
-      setError(
-        err instanceof Error
-          ? `Download aborted (nothing saved): ${err.message}`
-          : 'Download failed; nothing saved.'
-      );
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setNotice('Download cancelled. Nothing was saved.');
+      } else {
+        setError(
+          err instanceof Error
+            ? `Download aborted (nothing saved): ${err.message}`
+            : 'Download failed; nothing saved.'
+        );
+      }
+    } finally {
+      abortRef.current = null;
+      setBusy(false);
+    }
+  };
+
+  const handleCancelTransfer = () => {
+    abortRef.current?.abort();
+  };
+
+  const handleRenameSubmit = async (item: DecryptedFileItem) => {
+    if (!session || busy) return;
+    const trimmed = renameDraft.trim();
+    if (!trimmed || trimmed === item.metadata.filename) {
+      setRenamingId(null);
+      return;
+    }
+    clearFeedback();
+    setBusy(true);
+    try {
+      await renameEncryptedFile(session, item, trimmed);
+      setRenamingId(null);
+      setRenameDraft('');
+      setNotice(`Renamed to "${trimmed}".`);
+      await refreshFiles(session);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Rename failed');
     } finally {
       setBusy(false);
     }
@@ -292,6 +350,51 @@ export function App() {
       setError('Could not copy automatically. Select and copy the key manually.');
     }
   };
+
+  const downloadRecoveryKey = () => {
+    if (!shownRecoveryKey) return;
+    const text = [
+      'VAULT RECOVERY KEY',
+      '==================',
+      `Account: ${email || 'your Vault account'}`,
+      `Generated: ${new Date().toISOString()}`,
+      '',
+      shownRecoveryKey,
+      '',
+      'Store this file offline in a secure location.',
+      'Losing both your password and this recovery key permanently loses access to all files.'
+    ].join('\n');
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'vault-recovery-key.txt';
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    setNotice('Downloaded vault-recovery-key.txt. Keep it offline and safe.');
+  };
+
+  const visibleFiles = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = q
+      ? files.filter((f) => f.metadata.filename.toLowerCase().includes(q))
+      : files;
+    const sorted = [...filtered];
+    if (sortMode === 'name-asc') {
+      sorted.sort((a, b) => a.metadata.filename.localeCompare(b.metadata.filename));
+    } else if (sortMode === 'size-desc') {
+      sorted.sort((a, b) => b.metadata.size - a.metadata.size);
+    } else {
+      sorted.sort(
+        (a, b) =>
+          new Date(b.summary.createdAt).getTime() - new Date(a.summary.createdAt).getTime()
+      );
+    }
+    return sorted;
+  }, [files, searchQuery, sortMode]);
 
   if (!session) {
     return (
@@ -442,9 +545,14 @@ export function App() {
                 <div className="recovery-box" aria-label="Recovery key">
                   {shownRecoveryKey}
                 </div>
-                <button type="button" className="btn btn-secondary btn-full" onClick={copyRecoveryKey}>
-                  Copy recovery key
-                </button>
+                <div className="btn-group">
+                  <button type="button" className="btn btn-secondary" onClick={copyRecoveryKey}>
+                    Copy key
+                  </button>
+                  <button type="button" className="btn btn-secondary" onClick={downloadRecoveryKey}>
+                    Download .txt
+                  </button>
+                </div>
                 <label className="checkbox-row">
                   <input
                     type="checkbox"
@@ -537,9 +645,14 @@ export function App() {
                   Your old recovery key is invalidated. Losing both your password and this key permanently loses your files.
                 </div>
                 <div className="recovery-box">{shownRecoveryKey}</div>
-                <button type="button" className="btn btn-secondary btn-full" onClick={copyRecoveryKey}>
-                  Copy new recovery key
-                </button>
+                <div className="btn-group">
+                  <button type="button" className="btn btn-secondary" onClick={copyRecoveryKey}>
+                    Copy key
+                  </button>
+                  <button type="button" className="btn btn-secondary" onClick={downloadRecoveryKey}>
+                    Download .txt
+                  </button>
+                </div>
                 <label className="checkbox-row">
                   <input
                     type="checkbox"
@@ -621,9 +734,20 @@ export function App() {
 
         {progress && (
           <div className="panel" aria-live="polite">
-            <div className="status-row">
-              <span>{progress.label}</span>
-              <span className="status-value">{progress.percent}%</span>
+            <div className="progress-head">
+              <div className="status-row">
+                <span>{progress.label}</span>
+                <span className="status-value">{progress.percent}%</span>
+              </div>
+              {abortRef.current && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  onClick={handleCancelTransfer}
+                >
+                  Cancel
+                </button>
+              )}
             </div>
             <div className="progress-track">
               <div className="progress-fill" style={{ width: `${progress.percent}%` }} />
@@ -699,12 +823,32 @@ export function App() {
             <section className="panel">
               <div className="panel-header">
                 <h2>Your files</h2>
-                <span className="col-mono">
-                  {files.length} {files.length === 1 ? 'object' : 'objects'}
-                </span>
+                <div className="toolbar">
+                  <input
+                    type="search"
+                    placeholder="Filter filenames..."
+                    aria-label="Filter filenames"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                  <select
+                    aria-label="Sort files"
+                    value={sortMode}
+                    onChange={(e) => setSortMode(e.target.value as SortMode)}
+                  >
+                    <option value="date-desc">Newest first</option>
+                    <option value="name-asc">Name A–Z</option>
+                    <option value="size-desc">Largest first</option>
+                  </select>
+                  <span className="col-mono">
+                    {visibleFiles.length} / {files.length}
+                  </span>
+                </div>
               </div>
               {files.length === 0 ? (
                 <div className="empty-state">No files uploaded yet.</div>
+              ) : visibleFiles.length === 0 ? (
+                <div className="empty-state">No files match "{searchQuery}".</div>
               ) : (
                 <div className="table-wrap">
                   <table className="file-table">
@@ -718,9 +862,42 @@ export function App() {
                       </tr>
                     </thead>
                     <tbody>
-                      {files.map((item) => (
+                      {visibleFiles.map((item) => (
                         <tr key={item.summary.id}>
-                          <td className="col-name">{item.metadata.filename}</td>
+                          <td className="col-name">
+                            {renamingId === item.summary.id ? (
+                              <form
+                                className="inline-rename"
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  void handleRenameSubmit(item);
+                                }}
+                              >
+                                <input
+                                  type="text"
+                                  aria-label="New filename"
+                                  value={renameDraft}
+                                  autoFocus
+                                  onChange={(e) => setRenameDraft(e.target.value)}
+                                />
+                                <button type="submit" className="btn btn-sm btn-primary" disabled={busy}>
+                                  Save
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-secondary"
+                                  onClick={() => {
+                                    setRenamingId(null);
+                                    setRenameDraft('');
+                                  }}
+                                >
+                                  Cancel
+                                </button>
+                              </form>
+                            ) : (
+                              item.metadata.filename
+                            )}
+                          </td>
                           <td className="col-mono">{formatBytes(item.metadata.size)}</td>
                           <td className="col-mono">{item.metadata.chunkCount}</td>
                           <td className="col-mono">
@@ -734,6 +911,17 @@ export function App() {
                               onClick={() => void handleDownload(item)}
                             >
                               Download
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-secondary"
+                              disabled={busy || Boolean(item.error)}
+                              onClick={() => {
+                                setRenamingId(item.summary.id);
+                                setRenameDraft(item.metadata.filename);
+                              }}
+                            >
+                              Rename
                             </button>
                             <button
                               type="button"

@@ -587,4 +587,72 @@ describe('full distributed cluster integration tests (section 11)', () => {
       await cluster.destroy();
     }
   });
+
+  it('supports encrypted rename and readiness checks', async () => {
+    const cluster = await createTestCluster(3);
+    try {
+      const alice = await registerUser(cluster, 'rename-a@example.com', 'rename-strong-pass-1');
+      const bob = await registerUser(cluster, 'rename-b@example.com', 'rename-strong-pass-2');
+
+      // /ready returns 200 when DB and enough nodes are healthy
+      const readyOk = await cluster.app.inject({ method: 'GET', url: '/ready' });
+      expect(readyOk.statusCode).toBe(200);
+      expect(readyOk.json().status).toBe('ready');
+
+      const { fileId } = await uploadBuffer(cluster, alice, utf8Encode('hello rename'), 'old-name.txt');
+
+      // Bob cannot rename Alice's file (404)
+      const bobRename = await cluster.app.inject({
+        method: 'PATCH',
+        url: `/files/${fileId}/metadata`,
+        headers: { origin: cluster.origin, cookie: bob.cookie },
+        payload: { encryptedMetadata: bytesToBase64(randomBytes(64)) }
+      });
+      expect(bobRename.statusCode).toBe(404);
+
+      // Alice re-encrypts metadata with new filename; chunks untouched
+      const infoRes = await cluster.app.inject({
+        method: 'GET',
+        url: `/files/${fileId}`,
+        headers: { cookie: alice.cookie }
+      });
+      const fileKey = await unwrapFileKey(
+        alice.vaultKey,
+        alice.userId,
+        fileId,
+        infoRes.json().wrappedFileKey
+      );
+      const newName = 'secret-renamed-document.txt';
+      const newEncMeta = await encryptMetadata(fileKey, fileId, {
+        filename: newName,
+        mimeType: 'text/plain',
+        size: 12,
+        chunkCount: 1
+      });
+      const renameRes = await cluster.app.inject({
+        method: 'PATCH',
+        url: `/files/${fileId}/metadata`,
+        headers: { origin: cluster.origin, cookie: alice.cookie },
+        payload: { encryptedMetadata: newEncMeta }
+      });
+      expect(renameRes.statusCode).toBe(200);
+
+      // Plaintext new name never appears in DB
+      const filesDump = JSON.stringify((await cluster.db.query('SELECT * FROM files')).rows);
+      expect(filesDump).not.toContain(newName);
+
+      // Download verifies renamed metadata and original plaintext bytes
+      const downloaded = await downloadBuffer(cluster, alice, fileId);
+      expect(downloaded.filename).toBe(newName);
+      expect(Buffer.from(downloaded.data).toString('utf8')).toBe('hello rename');
+
+      // /ready returns 503 when fewer than minWriteReplicas nodes are healthy
+      await cluster.db.query("UPDATE nodes SET status = 'dead' WHERE id IN ('node1', 'node2')");
+      const readyFail = await cluster.app.inject({ method: 'GET', url: '/ready' });
+      expect(readyFail.statusCode).toBe(503);
+      expect(readyFail.json().status).toBe('not_ready');
+    } finally {
+      await cluster.destroy();
+    }
+  });
 });

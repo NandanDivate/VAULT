@@ -56,3 +56,7 @@ Architectural and implementation decisions made where `build.md` leaves details 
 12. **PostgreSQL driver & local testability**
     - Production uses standard `pg` (`node-postgres`) with SQL migrations in `api/migrations/` run automatically on API startup (idempotent `schema_migrations` table).
     - Because the host build environment may not have Docker or PostgreSQL daemon installed, tests can run against either a real `DATABASE_URL` PostgreSQL instance or `@electric-sql/pglite` (real PostgreSQL compiled to WASM) via a thin `DbClient` interface with identical SQL queries and migrations.
+
+13. **Encrypted rename & readiness probe**
+    - `PATCH /files/:id/metadata` updates only `encrypted_metadata` for an owned `ready` file. Because `metaAad(fileId)` binds only `fileId`, renaming a file re-encrypts metadata client-side with a fresh random 12-byte IV without touching or re-encrypting any stored chunks.
+    - `GET /ready` verifies PostgreSQL connectivity (`SELECT 1`) and confirms at least `MIN_WRITE_REPLICAS` nodes are currently `healthy`, returning `503` otherwise (complementing the `GET /health` liveness endpoint).

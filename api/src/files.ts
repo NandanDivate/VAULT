@@ -7,7 +7,8 @@ import {
   calculateChunkCount,
   createFileRequestSchema,
   isValidSha256Hex,
-  isValidUuid
+  isValidUuid,
+  updateMetadataRequestSchema
 } from '@vault/shared';
 import type { AppConfig } from './config.js';
 import type { DbClient } from './db.js';
@@ -491,6 +492,33 @@ export function registerFileRoutes(
       }
 
       return reply.code(200).send({ id: fileId, status: pending === 0 ? 'deleted' : 'deleting' });
+    }
+  );
+
+  app.patch<{ Params: { id: string } }>(
+    '/files/:id/metadata',
+    { preHandler: requireAuth },
+    async (req, reply) => {
+      const userId = req.session!.userId;
+      const fileId = req.params.id;
+      if (!isValidUuid(fileId)) {
+        return reply.code(404).send({ error: 'File not found' });
+      }
+      const parsed = updateMetadataRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ error: 'Invalid metadata payload' });
+      }
+      const res = await db.query<{ id: string }>(
+        `UPDATE files
+         SET encrypted_metadata = $1
+         WHERE id = $2 AND owner_id = $3 AND status = 'ready'
+         RETURNING id`,
+        [parsed.data.encryptedMetadata, fileId, userId]
+      );
+      if (!res.rows[0]) {
+        return reply.code(404).send({ error: 'File not found' });
+      }
+      return reply.send({ id: fileId, ok: true });
     }
   );
 }

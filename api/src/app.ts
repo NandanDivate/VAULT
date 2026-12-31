@@ -79,6 +79,28 @@ export async function createVaultApp(
     });
   });
 
+  app.get('/ready', async (_req, reply) => {
+    try {
+      await db.query('SELECT 1');
+      const nodesRes = await db.query<{ cnt: string | number }>(
+        "SELECT COUNT(*) AS cnt FROM nodes WHERE status = 'healthy'"
+      );
+      const healthyNodes = Number(nodesRes.rows[0]?.cnt ?? 0);
+      const ready = healthyNodes >= config.minWriteReplicas;
+      return reply.code(ready ? 200 : 503).send({
+        status: ready ? 'ready' : 'not_ready',
+        db: 'ok',
+        healthyNodes,
+        minWriteReplicas: config.minWriteReplicas
+      });
+    } catch {
+      return reply.code(503).send({
+        status: 'not_ready',
+        db: 'error'
+      });
+    }
+  });
+
   registerAuthRoutes(app, db, config, limiter);
   registerFileRoutes(app, db, config, nodeClient);
 
