@@ -7,7 +7,7 @@ import { registerAuthRoutes } from './auth.js';
 import { registerFileRoutes } from './files.js';
 import { MaintenanceCoordinator } from './maintenance.js';
 import { StorageNodeClient, type BlobStorageClient } from './nodes.js';
-import { S3StorageNodeClient } from './s3-node.js';
+import { MultiS3StorageNodeClient, S3StorageNodeClient } from './s3-node.js';
 import { SlidingWindowRateLimiter, isOriginAllowed } from './security.js';
 
 export interface VaultAppHandle {
@@ -19,12 +19,14 @@ export interface VaultAppHandle {
 export async function createVaultApp(
   db: DbClient,
   config: AppConfig,
-  options?: { logger?: boolean | Record<string, unknown> }
+  options?: { logger?: boolean | Record<string, unknown>; nodeClientOverride?: BlobStorageClient }
 ): Promise<VaultAppHandle> {
+  const trustedProxies = config.trustedProxies ?? [];
   const app = Fastify({
     logger: (options?.logger ?? false) as boolean,
     bodyLimit: MAX_ENCRYPTED_CHUNK_BYTES,
-    trustProxy: true
+    // Never trust arbitrary client-sent X-Forwarded-For headers (never use trustProxy: true)
+    trustProxy: trustedProxies.length > 0 ? trustedProxies : false
   });
 
   await app.register(cookie);
@@ -62,9 +64,14 @@ export async function createVaultApp(
 
   const limiter = new SlidingWindowRateLimiter();
   const nodeClient: BlobStorageClient =
-    config.storageBackend === 's3' && config.s3
-      ? new S3StorageNodeClient(config.s3)
-      : new StorageNodeClient(config.nodes);
+    options?.nodeClientOverride ??
+    (config.storageBackend === 's3'
+      ? config.s3Backends && config.s3Backends.length > 0
+        ? new MultiS3StorageNodeClient(config.s3Backends)
+        : config.s3
+          ? new S3StorageNodeClient(config.s3)
+          : new StorageNodeClient(config.nodes)
+      : new StorageNodeClient(config.nodes));
   const maintenance = new MaintenanceCoordinator(db, config, nodeClient);
   await maintenance.syncNodes();
 

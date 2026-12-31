@@ -16,6 +16,7 @@ import {
   SlidingWindowRateLimiter,
   computeFakeSalt,
   dummyVerifyAuthSecret,
+  getClientIp,
   hashAuthSecret,
   randomTokenHex,
   sha256HexNode,
@@ -55,7 +56,7 @@ interface SessionRow {
   expires_at: string | Date;
 }
 
-export function createRateLimitChecker(limiter: SlidingWindowRateLimiter) {
+export function createRateLimitChecker(limiter: SlidingWindowRateLimiter, config: AppConfig) {
   return (
     req: FastifyRequest,
     reply: FastifyReply,
@@ -63,7 +64,7 @@ export function createRateLimitChecker(limiter: SlidingWindowRateLimiter) {
     rule: RateLimitConfig,
     email?: string
   ): boolean => {
-    const ip = req.ip || 'unknown';
+    const ip = getClientIp(req, config);
     const ipResult = limiter.check(`${bucket}:ip:${ip}`, rule.max, rule.windowMs);
     if (!ipResult.allowed) {
       reply.header('Retry-After', String(ipResult.retryAfterSeconds));
@@ -170,12 +171,18 @@ export function registerAuthRoutes(
   config: AppConfig,
   limiter: SlidingWindowRateLimiter
 ): void {
-  const checkLimit = createRateLimitChecker(limiter);
+  const checkLimit = createRateLimitChecker(limiter, config);
   const requireAuth = createRequireAuth(db, config);
   const argonOpts = {
     memoryKiB: config.serverArgon2MemoryKiB,
     timeCost: config.serverArgon2TimeCost
   };
+
+  app.get('/auth/config', async (_req, reply) => {
+    return reply.send({
+      registrationEnabled: config.registrationEnabled ?? true
+    });
+  });
 
   app.post('/auth/prelogin', async (req, reply) => {
     const parsed = preloginRequestSchema.safeParse(req.body);
@@ -203,6 +210,9 @@ export function registerAuthRoutes(
   });
 
   app.post('/auth/register', async (req, reply) => {
+    if (config.registrationEnabled === false) {
+      return reply.code(403).send({ error: 'Registration is currently disabled' });
+    }
     const parsed = registerRequestSchema.safeParse(req.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: 'Invalid registration payload' });
@@ -215,28 +225,51 @@ export function registerAuthRoutes(
       hashAuthSecret(data.recoveryAuth, argonOpts)
     ]);
 
+    const maxAccounts = config.maxAccounts ?? 0;
+    let insertStatus: 'created' | 'limit' | 'duplicate';
     try {
-      await db.query(
-        `INSERT INTO users
-         (id, email, salt, kdf_params, auth_hash, wrapped_vault_key, recovery_wrapped_key, recovery_auth_hash)
-         VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8)`,
-        [
-          data.userId,
-          data.email,
-          data.salt,
-          JSON.stringify(data.kdfParams),
-          authHash,
-          data.wrappedVaultKey,
-          data.recoveryWrappedKey,
-          recoveryAuthHash
-        ]
-      );
+      insertStatus = await db.transaction(async (tx) => {
+        if (maxAccounts > 0) {
+          // Serialize account-cap check across concurrent registration requests
+          await tx.query('SELECT pg_advisory_xact_lock(789456123)');
+          const countRes = await tx.query<{ cnt: string | number }>(
+            'SELECT COUNT(*) AS cnt FROM users'
+          );
+          if (Number(countRes.rows[0]?.cnt ?? 0) >= maxAccounts) {
+            return 'limit';
+          }
+        }
+        await tx.query(
+          `INSERT INTO users
+           (id, email, salt, kdf_params, auth_hash, wrapped_vault_key, recovery_wrapped_key, recovery_auth_hash)
+           VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8)`,
+          [
+            data.userId,
+            data.email,
+            data.salt,
+            JSON.stringify(data.kdfParams),
+            authHash,
+            data.wrappedVaultKey,
+            data.recoveryWrappedKey,
+            recoveryAuthHash
+          ]
+        );
+        return 'created';
+      });
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code;
       if (code === '23505') {
-        return reply.code(409).send({ error: 'Account already exists' });
+        insertStatus = 'duplicate';
+      } else {
+        throw err;
       }
-      throw err;
+    }
+
+    if (insertStatus === 'limit') {
+      return reply.code(403).send({ error: 'Account limit reached' });
+    }
+    if (insertStatus === 'duplicate') {
+      return reply.code(409).send({ error: 'Account already exists' });
     }
 
     const token = await createSession(db, data.userId, config);

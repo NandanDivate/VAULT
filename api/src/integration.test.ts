@@ -717,4 +717,35 @@ describe('full distributed cluster integration tests (section 11)', () => {
       await cluster.destroy();
     }
   });
+
+  it('caps scrubbing to at most daily and respects byte budget while downloads still verify hashes', async () => {
+    const cluster = await createTestCluster(3, {
+      scrubIntervalMs: 86_400_000,
+      scrubByteBudgetBytes: 70_000 // fits one 65,564-byte padded chunk, not two
+    });
+    try {
+      const user = await registerUser(cluster, 'scrub@example.com', 'scrub-strong-pass-1');
+      const dataA = utf8Encode('file A content');
+      const dataB = utf8Encode('file B content');
+      const { fileId: fileA } = await uploadBuffer(cluster, user, dataA, 'a.txt');
+      await uploadBuffer(cluster, user, dataB, 'b.txt');
+
+      // First run respects byte budget (scrubs at most 1 replica <= 70,000 bytes)
+      const first = await cluster.maintenance.runScrubCycle();
+      expect(first.skipped).toBe(false);
+      expect(first.scrubVerified).toBe(1);
+      expect(first.bytesScrubbed).toBeLessThanOrEqual(70_000);
+
+      // Immediate second run is skipped due to daily cap
+      const second = await cluster.maintenance.runScrubCycle();
+      expect(second.skipped).toBe(true);
+      expect(second.bytesScrubbed).toBe(0);
+
+      // Download still verifies SHA-256 even though scrub is skipped
+      const downloaded = await downloadBuffer(cluster, user, fileA);
+      expect(Buffer.from(downloaded.data).toString('utf8')).toBe('file A content');
+    } finally {
+      await cluster.destroy();
+    }
+  });
 });

@@ -1,5 +1,34 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
 import argon2 from 'argon2';
+import type { FastifyRequest } from 'fastify';
+import type { AppConfig } from './config.js';
+
+export const PROXY_SECRET_HEADER = 'x-vault-proxy-secret';
+export const PROXY_CLIENT_IP_HEADER = 'x-vault-client-ip';
+
+/**
+ * Resolves the authentic client IP without trusting arbitrary client-sent X-Forwarded-For headers.
+ * - If PROXY_SHARED_SECRET is configured and matches X-Vault-Proxy-Secret using timingSafeEqual,
+ *   trusts the valid IP in X-Vault-Client-IP (sent by Cloudflare Pages Function from CF-Connecting-IP).
+ * - Otherwise returns req.ip, which Fastify computes strictly from the socket address when
+ *   trustProxy is false, or via the explicit TRUSTED_PROXIES CIDR allowlist (e.g. Caddy).
+ */
+export function getClientIp(req: FastifyRequest, config: AppConfig): string {
+  if (config.proxySharedSecret) {
+    const providedSecret = req.headers[PROXY_SECRET_HEADER];
+    const forwardedClientIp = req.headers[PROXY_CLIENT_IP_HEADER];
+    if (
+      typeof providedSecret === 'string' &&
+      safeEqualStrings(providedSecret, config.proxySharedSecret) &&
+      typeof forwardedClientIp === 'string' &&
+      isIP(forwardedClientIp.trim()) !== 0
+    ) {
+      return forwardedClientIp.trim();
+    }
+  }
+  return req.ip || req.socket.remoteAddress || 'unknown';
+}
 
 let cachedDummyHash: string | null = null;
 

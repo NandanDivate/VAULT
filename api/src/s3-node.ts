@@ -11,6 +11,7 @@ import type { BlobStorageClient, NodeHealthResponse, NodeVerifyResponse } from '
 import { sha256HexNode } from './security.js';
 
 export interface S3BackendConfig {
+  id?: string;
   bucket: string;
   region: string;
   endpoint?: string;
@@ -63,11 +64,12 @@ export class S3StorageNodeClient implements BlobStorageClient {
   private readonly prefix: string;
 
   constructor(config: S3BackendConfig, injectedClient?: S3CommandSender) {
+    const id = config.id ?? 's3';
     this.bucket = config.bucket;
     this.prefix = (config.keyPrefix ?? 'chunks/').replace(/^\/+/, '');
     this.nodeInfo = {
-      id: 's3',
-      url: `s3://${config.bucket}`,
+      id,
+      url: `s3://${id}/${config.bucket}`,
       secret: 's3-backend'
     };
     this.s3 =
@@ -201,5 +203,75 @@ export class S3StorageNodeClient implements BlobStorageClient {
     } catch (err) {
       return isNotFoundError(err);
     }
+  }
+}
+
+/**
+ * Coordinates multiple independent S3-compatible backends (e.g. Neon, Cloudflare R2, Backblaze B2),
+ * exposing each backend as its own storage node ID for replication, fallback reads, and repair.
+ */
+export class MultiS3StorageNodeClient implements BlobStorageClient {
+  private readonly clients = new Map<string, S3StorageNodeClient>();
+
+  constructor(
+    entries: readonly (S3BackendConfig | { config: S3BackendConfig; sender: S3CommandSender })[]
+  ) {
+    for (const entry of entries) {
+      const cfg = 'config' in entry ? entry.config : entry;
+      const sender = 'sender' in entry ? entry.sender : undefined;
+      const id = cfg.id ?? 's3';
+      if (this.clients.has(id)) {
+        throw new Error(`Duplicate S3 backend node ID: ${id}`);
+      }
+      this.clients.set(id, new S3StorageNodeClient({ ...cfg, id }, sender));
+    }
+    if (this.clients.size === 0) {
+      throw new Error('At least one S3 backend must be configured');
+    }
+  }
+
+  private mustGet(nodeId: string): S3StorageNodeClient {
+    const client = this.clients.get(nodeId);
+    if (!client) {
+      throw new Error(`Unknown S3 backend node: ${nodeId}`);
+    }
+    return client;
+  }
+
+  listNodes(): StorageNodeConfig[] {
+    const out: StorageNodeConfig[] = [];
+    for (const client of this.clients.values()) {
+      out.push(...client.listNodes());
+    }
+    return out;
+  }
+
+  checkHealth(nodeId: string): Promise<NodeHealthResponse> {
+    return this.mustGet(nodeId).checkHealth(nodeId);
+  }
+
+  putBlob(nodeId: string, chunkId: string, data: Buffer, sha256Hex: string): Promise<void> {
+    return this.mustGet(nodeId).putBlob(nodeId, chunkId, data, sha256Hex);
+  }
+
+  getBlob(nodeId: string, chunkId: string) {
+    return this.mustGet(nodeId).getBlob(nodeId, chunkId);
+  }
+
+  getVerifiedBlob(
+    nodeId: string,
+    chunkId: string,
+    expectedSha256: string,
+    expectedSize: number
+  ) {
+    return this.mustGet(nodeId).getVerifiedBlob(nodeId, chunkId, expectedSha256, expectedSize);
+  }
+
+  verifyBlob(nodeId: string, chunkId: string) {
+    return this.mustGet(nodeId).verifyBlob(nodeId, chunkId);
+  }
+
+  deleteBlob(nodeId: string, chunkId: string): Promise<boolean> {
+    return this.mustGet(nodeId).deleteBlob(nodeId, chunkId);
   }
 }

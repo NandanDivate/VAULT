@@ -12,6 +12,7 @@ import {
   wrapKey
 } from '@vault/shared';
 import { createTestCluster, extractCookie } from './test-helpers.js';
+import { PROXY_CLIENT_IP_HEADER, PROXY_SECRET_HEADER } from './security.js';
 
 describe('authentication and session security', () => {
   it('supports register, stable fake prelogin salt, login, wrong password, and logout', async () => {
@@ -334,6 +335,172 @@ describe('authentication and session security', () => {
       expect(absRes.statusCode).toBe(401);
     } finally {
       await cluster.destroy();
+    }
+  });
+
+  it('prevents X-Forwarded-For spoofing on direct requests and supports trusted Caddy & Cloudflare Pages proxies', async () => {
+    const proxySecret = randomBytes(32).toString('hex');
+    const directCluster = await createTestCluster(2, {
+      trustedProxies: [],
+      proxySharedSecret: proxySecret,
+      rateLimits: {
+        prelogin: { max: 2, windowMs: 60_000 },
+        login: { max: 2, windowMs: 60_000 },
+        register: { max: 10, windowMs: 60_000 },
+        recovery: { max: 2, windowMs: 60_000 }
+      }
+    });
+    try {
+      const { app, origin } = directCluster;
+      // Direct request spoofing X-Forwarded-For and X-Vault-Client-IP WITHOUT valid secret -> still rate-limited by socket IP
+      for (let i = 0; i < 2; i++) {
+        const res = await app.inject({
+          method: 'POST',
+          url: '/auth/login',
+          remoteAddress: '198.51.100.10',
+          headers: {
+            origin,
+            'x-forwarded-for': `203.0.113.${i + 1}`,
+            [PROXY_CLIENT_IP_HEADER]: `203.0.113.${i + 50}`,
+            [PROXY_SECRET_HEADER]: 'wrong-secret'
+          },
+          payload: { email: `spoof${i}@example.com`, authKey: bytesToBase64(randomBytes(32)) }
+        });
+        expect(res.statusCode).toBe(401);
+      }
+      const blocked = await app.inject({
+        method: 'POST',
+        url: '/auth/login',
+        remoteAddress: '198.51.100.10',
+        headers: { origin, 'x-forwarded-for': '203.0.113.99' },
+        payload: { email: 'spoof99@example.com', authKey: bytesToBase64(randomBytes(32)) }
+      });
+      expect(blocked.statusCode).toBe(429);
+
+      // Authentic Cloudflare Pages proxy request with valid shared secret uses distinct real client IP
+      const proxied = await app.inject({
+        method: 'POST',
+        url: '/auth/login',
+        remoteAddress: '198.51.100.10',
+        headers: {
+          origin,
+          [PROXY_SECRET_HEADER]: proxySecret,
+          [PROXY_CLIENT_IP_HEADER]: '203.0.113.42'
+        },
+        payload: { email: 'legit-user@example.com', authKey: bytesToBase64(randomBytes(32)) }
+      });
+      expect(proxied.statusCode).toBe(401);
+    } finally {
+      await directCluster.destroy();
+    }
+
+    // Caddy mode: explicit trusted CIDR ignores spoofed leftmost X-Forwarded-For entry
+    const caddyCluster = await createTestCluster(2, {
+      trustedProxies: ['10.0.0.0/8'],
+      rateLimits: {
+        prelogin: { max: 2, windowMs: 60_000 },
+        login: { max: 2, windowMs: 60_000 },
+        register: { max: 10, windowMs: 60_000 },
+        recovery: { max: 2, windowMs: 60_000 }
+      }
+    });
+    try {
+      const { app, origin } = caddyCluster;
+      for (let i = 0; i < 2; i++) {
+        const res = await app.inject({
+          method: 'POST',
+          url: '/auth/login',
+          remoteAddress: '10.1.2.3',
+          headers: {
+            origin,
+            // Attacker sends fake leftmost IP; Caddy appends real IP 203.0.113.7
+            'x-forwarded-for': `1.2.3.${i}, 203.0.113.7`
+          },
+          payload: { email: `caddy${i}@example.com`, authKey: bytesToBase64(randomBytes(32)) }
+        });
+        expect(res.statusCode).toBe(401);
+      }
+      const blocked = await app.inject({
+        method: 'POST',
+        url: '/auth/login',
+        remoteAddress: '10.1.2.3',
+        headers: { origin, 'x-forwarded-for': '8.8.8.8, 203.0.113.7' },
+        payload: { email: 'caddy3@example.com', authKey: bytesToBase64(randomBytes(32)) }
+      });
+      expect(blocked.statusCode).toBe(429);
+    } finally {
+      await caddyCluster.destroy();
+    }
+  });
+
+  it('supports disabling registration and capping total accounts', async () => {
+    const makePayload = async (email: string) => {
+      const userId = randomUuid();
+      const master = randomBytes(32);
+      const vaultKey = randomBytes(32);
+      const recKey = randomBytes(32);
+      const { authKey, kek } = await deriveAccountKeys(master);
+      const { recoveryAuth, recoveryKek } = await deriveRecoveryKeys(recKey);
+      return {
+        userId,
+        email,
+        salt: bytesToBase64(randomBytes(16)),
+        kdfParams: DEFAULT_KDF_PARAMS_TYPED,
+        authKey: bytesToBase64(authKey),
+        wrappedVaultKey: bytesToBase64(await wrapKey(kek, vaultKey, vaultAad(userId))),
+        recoveryWrappedKey: bytesToBase64(await wrapKey(recoveryKek, vaultKey, recoveryAad(userId))),
+        recoveryAuth: bytesToBase64(recoveryAuth)
+      };
+    };
+
+    const closedCluster = await createTestCluster(2, { registrationEnabled: false });
+    try {
+      const cfgRes = await closedCluster.app.inject({ method: 'GET', url: '/auth/config' });
+      expect(cfgRes.statusCode).toBe(200);
+      expect(cfgRes.json()).toEqual({ registrationEnabled: false });
+
+      const reg = await closedCluster.app.inject({
+        method: 'POST',
+        url: '/auth/register',
+        headers: { origin: closedCluster.origin },
+        payload: await makePayload('closed@example.com')
+      });
+      expect(reg.statusCode).toBe(403);
+    } finally {
+      await closedCluster.destroy();
+    }
+
+    const cappedCluster = await createTestCluster(2, { maxAccounts: 2 });
+    try {
+      expect(
+        (
+          await cappedCluster.app.inject({
+            method: 'POST',
+            url: '/auth/register',
+            headers: { origin: cappedCluster.origin },
+            payload: await makePayload('u1@example.com')
+          })
+        ).statusCode
+      ).toBe(201);
+      expect(
+        (
+          await cappedCluster.app.inject({
+            method: 'POST',
+            url: '/auth/register',
+            headers: { origin: cappedCluster.origin },
+            payload: await makePayload('u2@example.com')
+          })
+        ).statusCode
+      ).toBe(201);
+      const third = await cappedCluster.app.inject({
+        method: 'POST',
+        url: '/auth/register',
+        headers: { origin: cappedCluster.origin },
+        payload: await makePayload('u3@example.com')
+      });
+      expect(third.statusCode).toBe(403);
+    } finally {
+      await cappedCluster.destroy();
     }
   });
 });

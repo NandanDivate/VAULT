@@ -30,6 +30,7 @@ services:
       PORT: "3000"
       HOST: "0.0.0.0"
       NODE_ENV: "production"
+      TRUSTED_PROXIES: "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
       DATABASE_URL: "postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}"
       STORAGE_NODES_JSON: >-
         [{"id":"node1","url":"http://node1:4001","secretEnv":"NODE_1_SECRET"},

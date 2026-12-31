@@ -42,6 +42,10 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  authConfig() {
+    return requestJson<{ registrationEnabled: boolean }>('/auth/config');
+  },
+
   prelogin(email: string) {
     return requestJson<{ salt: string; kdfParams: KdfParams }>('/auth/prelogin', {
       method: 'POST',

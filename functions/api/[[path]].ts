@@ -3,11 +3,14 @@
  * Keeps HttpOnly; Secure; SameSite=Strict cookies and strict CSP (connect-src 'self') working
  * without CORS or cross-site cookie issues.
  *
- * Set the API_ORIGIN environment variable in Cloudflare Pages (e.g. https://vault-api.onrender.com).
+ * Environment variables in Cloudflare Pages:
+ *   - API_ORIGIN: Render API URL (e.g. https://vault-api.onrender.com, no trailing slash)
+ *   - PROXY_SHARED_SECRET: matching secret from Render so API trusts X-Vault-Client-IP
  */
 
 interface Env {
   API_ORIGIN: string;
+  PROXY_SHARED_SECRET?: string;
 }
 
 interface EventContext {
@@ -32,7 +35,18 @@ export async function onRequest(context: EventContext): Promise<Response> {
 
   const headers = new Headers(request.headers);
   headers.delete('host');
+  // Strip any client-supplied forwarding or proxy-auth headers to prevent IP spoofing
+  headers.delete('x-forwarded-for');
+  headers.delete('x-real-ip');
+  headers.delete('x-vault-client-ip');
+  headers.delete('x-vault-proxy-secret');
   headers.set('X-Forwarded-Proto', reqUrl.protocol.replace(':', ''));
+
+  const cfClientIp = request.headers.get('cf-connecting-ip');
+  if (env.PROXY_SHARED_SECRET && cfClientIp) {
+    headers.set('X-Vault-Proxy-Secret', env.PROXY_SHARED_SECRET);
+    headers.set('X-Vault-Client-IP', cfClientIp);
+  }
 
   const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
   const upstream = await fetch(targetUrl, {

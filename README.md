@@ -23,6 +23,7 @@ Upload any file from your browser (0 bytes to 100 MiB). Your browser splits it i
 - [Chaos Testing (Self-Hosted 6-Node Mode)](#chaos-testing-self-hosted-6-node-mode)
 - [Configuration](#configuration)
 - [Backup & Restore](#backup--restore)
+- [Security Documentation](#security-documentation)
 
 ---
 
@@ -49,7 +50,7 @@ Upload any file from your browser (0 bytes to 100 MiB). Your browser splits it i
    - `fileKey` is wrapped with your `vaultKey` (bound to `userId` and `fileId`).
 4. **Encrypted chunks are stored safely.**
    - In **Docker Compose mode** (`STORAGE_BACKEND=nodes`): each chunk is replicated across **3 of 6 storage nodes** (upload succeeds at ≥ 2 confirmed; repair builds the 3rd). Nodes only see random 32-hex chunk IDs—never user IDs, file IDs, or filenames.
-   - In **Cloud / S3 mode** (`STORAGE_BACKEND=s3`): each chunk is stored under `chunks/<32-hex-id>` in any S3-compatible bucket (such as **Neon Object Storage**, Cloudflare R2, Backblaze B2, or AWS S3).
+   - In **Cloud / S3 mode** (`STORAGE_BACKEND=s3` + `S3_BACKENDS_JSON`): each chunk is replicated across **3 independent S3-compatible backends**—**Neon Object Storage (`s3`)**, **Cloudflare R2 (`r2`)**, and **Backblaze B2 (`b2`)**—with `REPLICA_COUNT=3` and `MIN_WRITE_REPLICAS=2`. Uploads and downloads continue working with any one backend offline, and background repair copies existing/under-replicated chunks across backends. Backends only see random 32-hex chunk IDs (`chunks/<id>`).
 5. **Downloading verifies everything first.** Every chunk is hash-checked, decrypted, AAD-verified, checked for valid zero padding, and trimmed back to the exact original size. If anything fails, the download aborts and saves nothing.
 
 ---
@@ -101,7 +102,10 @@ Cloudflare Pages (serves web/dist + Functions proxy /api/*)
    ▼
 Render Web Service (Fastify Coordinator API)
    ├── Neon PostgreSQL (accounts, sessions, wrapped keys, manifests)
-   └── Neon Object Storage / S3 / R2 (private bucket, chunks/<32-hex-id>)
+   └── 3 Independent S3 Backends (REPLICA_COUNT=3, MIN_WRITE_REPLICAS=2)
+       ├── s3: Neon Object Storage  (chunks/<32-hex-id>)
+       ├── r2: Cloudflare R2        (chunks/<32-hex-id>)
+       └── b2: Backblaze B2         (chunks/<32-hex-id>)
 ```
 
 ---
@@ -115,12 +119,15 @@ Render Web Service (Fastify Coordinator API)
 - **Anti-enumeration & CSRF** — unknown emails return a deterministic HMAC-derived fake salt on `/auth/prelogin`; login/recovery run dummy Argon2id verification; state-changing endpoints enforce the `Origin` header; auth routes are rate-limited.
 - **Tenant isolation** — every file and chunk route filters by `owner_id` and returns `404` for other users' files.
 - **Strict headers** — `Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'`, HSTS, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`.
-- **Storage node safety** — separate bearer secret per node (`timingSafeEqual`), strict 32-hex chunk ID regex (no path traversal), atomic disk writes.
+- **Proxy IP anti-spoofing** — Fastify never uses `trustProxy: true`. Behind Caddy, `TRUSTED_PROXIES` restricts forwarding trust to explicit internal CIDRs; behind Cloudflare Pages + Render, `functions/api/[[path]].ts` strips client-sent forwarding headers and authenticates Cloudflare's `CF-Connecting-IP` using `PROXY_SHARED_SECRET`. Direct requests to Render ignore spoofed forwarding headers.
+- **Registration controls** — `REGISTRATION_ENABLED=false` closes open signups (`403`), and `MAX_ACCOUNTS` caps total accounts atomically.
+- **Bounded integrity scrubbing** — full-blob scrubbing runs at most once per day (`SCRUB_INTERVAL_MS=86400000`) with a per-cycle byte budget (`SCRUB_BYTE_BUDGET_BYTES`), while downloads always verify full SHA-256 hashes.
+- **Zero-knowledge privacy** — see [SECURITY.md](SECURITY.md) for the full cryptographic design and threat model.
 
 **Honest limitations (read before storing critical data):**
 1. **A compromised server can serve malicious JavaScript** — because this is a web app, a malicious host could alter the JS sent to your browser to steal passwords or unwrapped keys.
 2. **Metadata is partially visible** — while filenames, MIME types, and contents are encrypted, the server still sees email addresses, padded file sizes, chunk counts, timestamps, and IP addresses.
-3. **PostgreSQL is a single point of failure** in the default Docker Compose setup (use managed Postgres or regular backups).
+3. **The coordinator API and PostgreSQL database are still single points of failure** — even when chunks are replicated across 3 independent S3 providers (Neon, R2, B2) or 6 storage nodes, the API coordinator and PostgreSQL database are single points of failure in the default deployments. If the database is lost without a backup, wrapped keys and chunk manifests are lost even though encrypted blobs remain intact.
 4. **6 nodes on one machine are not independent** — real fault tolerance requires separate physical machines/disks.
 5. **Losing both password and recovery key is permanent.** There is no backdoor.
 
@@ -275,11 +282,16 @@ All limits and intervals are configured via environment variables (see [.env.exa
 | `HEARTBEAT_INTERVAL_MS` | `5000` | Node health poll interval |
 | `NODE_DEAD_AFTER_MS` | `30000` | Time without heartbeat before marking node dead |
 | `REPAIR_INTERVAL_MS` | `10000` | Repair, delete-retry, and stale-upload cleanup interval |
-| `SCRUB_INTERVAL_MS` | `60000` | Periodic replica integrity scrub interval |
+| `SCRUB_INTERVAL_MS` | `86400000` (24 h) | Minimum interval between full-blob scrub cycles (at most daily) |
+| `SCRUB_BYTE_BUDGET_BYTES` | `104857600` (100 MiB) | Maximum bytes read per scrub cycle |
+| `REGISTRATION_ENABLED` | `true` | Set `false` to disable open registration (`403`) |
+| `MAX_ACCOUNTS` | `50` | Atomic cap on total accounts (`0` = unlimited) |
+| `TRUSTED_PROXIES` | *(empty)* | Explicit trusted proxy IPs/CIDRs (e.g. Caddy's Docker network; never `trustProxy: true`) |
+| `PROXY_SHARED_SECRET` | *(unset)* | Shared secret (≥ 32 chars) between Cloudflare Pages Function and Render API |
 | `PUBLIC_ORIGIN` | `https://localhost` | Allowed `Origin` header(s) for CSRF checks (comma-separated) |
 | `SECURE_COOKIES` | `true` | Set `false` only for plain-HTTP local dev |
 
-When `STORAGE_BACKEND=s3`, also set: `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, and `S3_FORCE_PATH_STYLE=true` (required for Neon Object Storage, R2, and MinIO).
+When `STORAGE_BACKEND=s3`, configure **`S3_BACKENDS_JSON`** as a list of independent S3-compatible backends (each reading its bucket, endpoint, region, and credentials from environment variables). `render.yaml` preconfigures three backends: `s3` (Neon Object Storage), `r2` (Cloudflare R2), and `b2` (Backblaze B2) with `REPLICA_COUNT=3` and `MIN_WRITE_REPLICAS=2`. A single legacy `S3_BUCKET` / `S3_ENDPOINT` / `S3_REGION` / `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` configuration is still supported as node ID `s3`.
 
 Health endpoints on the API:
 - `GET /health` — liveness + healthy/dead node counts
@@ -325,3 +337,9 @@ docker compose up -d
 ```
 
 Because each chunk has 3 replicas in `nodes` mode, the repair loop can rebuild missing blobs even if up to 2 node backups are lost.
+
+---
+
+## Security Documentation
+
+See **[SECURITY.md](SECURITY.md)** for the full cryptographic specification, proxy/header defenses, threat model, and known limitations (including coordinator and database single points of failure).

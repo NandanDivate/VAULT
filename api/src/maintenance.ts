@@ -1,6 +1,12 @@
-import type { AppConfig } from './config.js';
+import { DEFAULT_SCRUB_BYTE_BUDGET_BYTES, type AppConfig } from './config.js';
 import type { DbClient } from './db.js';
 import type { BlobStorageClient } from './nodes.js';
+
+export interface ScrubOptions {
+  batchSize?: number;
+  byteBudgetBytes?: number;
+  force?: boolean;
+}
 
 export interface MaintenanceStats {
   heartbeatsOk: number;
@@ -18,6 +24,7 @@ export class MaintenanceCoordinator {
   private repairRunning = false;
   private scrubRunning = false;
   private heartbeatRunning = false;
+  private lastScrubRunAt: number | null = null;
 
   constructor(
     private readonly db: DbClient,
@@ -274,11 +281,33 @@ export class MaintenanceCoordinator {
     }
   }
 
-  async runScrubCycle(batchSize = 50): Promise<{ scrubVerified: number; scrubCorrupt: number }> {
-    if (this.scrubRunning) return { scrubVerified: 0, scrubCorrupt: 0 };
+  async runScrubCycle(opts?: ScrubOptions): Promise<{
+    scrubVerified: number;
+    scrubCorrupt: number;
+    bytesScrubbed: number;
+    skipped: boolean;
+  }> {
+    if (this.scrubRunning) {
+      return { scrubVerified: 0, scrubCorrupt: 0, bytesScrubbed: 0, skipped: true };
+    }
+    const now = Date.now();
+    // Enforce at-most-once-per-scrubIntervalMs (defaults to daily = 24h)
+    if (
+      !opts?.force &&
+      this.lastScrubRunAt !== null &&
+      now - this.lastScrubRunAt < this.config.scrubIntervalMs
+    ) {
+      return { scrubVerified: 0, scrubCorrupt: 0, bytesScrubbed: 0, skipped: true };
+    }
+
+    const batchSize = opts?.batchSize ?? 50;
+    const byteBudgetBytes =
+      opts?.byteBudgetBytes ?? this.config.scrubByteBudgetBytes ?? DEFAULT_SCRUB_BYTE_BUDGET_BYTES;
+
     this.scrubRunning = true;
     let scrubVerified = 0;
     let scrubCorrupt = 0;
+    let bytesScrubbed = 0;
     try {
       const res = await this.db.query<{
         chunk_id: string;
@@ -297,7 +326,11 @@ export class MaintenanceCoordinator {
       );
 
       for (const row of res.rows) {
+        if (bytesScrubbed + row.size > byteBudgetBytes) {
+          break;
+        }
         const verified = await this.nodeClient.verifyBlob(row.node_id, row.chunk_id);
+        bytesScrubbed += row.size;
         if (!verified.ok) {
           if (verified.reason === 'missing') {
             await this.db.query(
@@ -326,7 +359,8 @@ export class MaintenanceCoordinator {
         }
       }
 
-      return { scrubVerified, scrubCorrupt };
+      this.lastScrubRunAt = Date.now();
+      return { scrubVerified, scrubCorrupt, bytesScrubbed, skipped: false };
     } finally {
       this.scrubRunning = false;
     }

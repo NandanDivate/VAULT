@@ -28,6 +28,7 @@ function formatBytes(bytes: number): string {
 export function App() {
   const [screen, setScreen] = useState<Screen>('login');
   const [session, setSession] = useState<VaultSession | null>(null);
+  const [registrationEnabled, setRegistrationEnabled] = useState(true);
 
   // Global status banners
   const [error, setError] = useState<string | null>(null);
@@ -80,6 +81,13 @@ export function App() {
     setMaxFileSizeBytes(me.maxFileSizeBytes);
     const decrypted = await decryptFileList(activeSession, list.files);
     setFiles(decrypted);
+  }, []);
+
+  useEffect(() => {
+    api
+      .authConfig()
+      .then((cfg) => setRegistrationEnabled(cfg.registrationEnabled))
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -453,16 +461,22 @@ export function App() {
                   {busy ? 'Deriving key...' : 'Sign in'}
                 </button>
                 <div className="auth-links">
-                  <button
-                    type="button"
-                    className="link-btn"
-                    onClick={() => {
-                      clearFeedback();
-                      setScreen('register');
-                    }}
-                  >
-                    Create account
-                  </button>
+                  {registrationEnabled ? (
+                    <button
+                      type="button"
+                      className="link-btn"
+                      onClick={() => {
+                        clearFeedback();
+                        setScreen('register');
+                      }}
+                    >
+                      Create account
+                    </button>
+                  ) : (
+                    <span className="muted" style={{ margin: 0 }}>
+                      Registration closed
+                    </span>
+                  )}
                   <button
                     type="button"
                     className="link-btn"
