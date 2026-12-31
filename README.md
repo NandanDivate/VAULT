@@ -291,7 +291,7 @@ All limits and intervals are configured via environment variables (see [.env.exa
 | `PUBLIC_ORIGIN` | `https://localhost` | Allowed `Origin` header(s) for CSRF checks (comma-separated) |
 | `SECURE_COOKIES` | `true` | Set `false` only for plain-HTTP local dev |
 
-When `STORAGE_BACKEND=s3`, configure **`S3_BACKENDS_JSON`** as a list of independent S3-compatible backends (each reading its bucket, endpoint, region, and credentials from environment variables). `render.yaml` preconfigures three backends: `s3` (Neon Object Storage), `r2` (Cloudflare R2), and `b2` (Backblaze B2) with `REPLICA_COUNT=3` and `MIN_WRITE_REPLICAS=2`. A single legacy `S3_BUCKET` / `S3_ENDPOINT` / `S3_REGION` / `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` configuration is still supported as node ID `s3`.
+When `STORAGE_BACKEND=s3`, configure **`S3_BACKENDS_JSON`** as a list of independent S3-compatible backends (each reading its bucket, endpoint, region, and credentials from environment variables)—for example `s3` (Neon Object Storage), `r2` (Cloudflare R2), and `b2` (Backblaze B2) with `REPLICA_COUNT=3` and `MIN_WRITE_REPLICAS=2`. For the single-backend free deployment, `render.yaml` uses the single Neon `s3` backend (`S3_BUCKET`, `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `REPLICA_COUNT=1`, `MIN_WRITE_REPLICAS=1`).
 
 Health endpoints on the API:
 - `GET /health` — liveness + healthy/dead node counts

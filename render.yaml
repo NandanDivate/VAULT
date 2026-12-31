@@ -16,9 +16,9 @@ services:
       - key: STORAGE_BACKEND
         value: s3
       - key: REPLICA_COUNT
-        value: "3"
+        value: "1"
       - key: MIN_WRITE_REPLICAS
-        value: "2"
+        value: "1"
       - key: SCRUB_INTERVAL_MS
         value: "86400000"
       - key: SCRUB_BYTE_BUDGET_BYTES
@@ -27,6 +27,8 @@ services:
         value: "true"
       - key: MAX_ACCOUNTS
         value: "50"
+      - key: S3_FORCE_PATH_STYLE
+        value: "true"
       - key: SECURE_COOKIES
         value: "true"
       - key: MAX_FILE_SIZE_BYTES
@@ -35,8 +37,6 @@ services:
         value: "524288000"
       - key: TOTAL_STORAGE_BYTES
         value: "5000000000"
-      - key: S3_BACKENDS_JSON
-        value: '[{"id":"s3","bucketEnv":"S3_BUCKET","endpointEnv":"S3_ENDPOINT","regionEnv":"S3_REGION","accessKeyIdEnv":"S3_ACCESS_KEY_ID","secretAccessKeyEnv":"S3_SECRET_ACCESS_KEY","forcePathStyle":true},{"id":"r2","bucketEnv":"R2_BUCKET","endpointEnv":"R2_ENDPOINT","regionEnv":"R2_REGION","accessKeyIdEnv":"R2_ACCESS_KEY_ID","secretAccessKeyEnv":"R2_SECRET_ACCESS_KEY","forcePathStyle":true},{"id":"b2","bucketEnv":"B2_BUCKET","endpointEnv":"B2_ENDPOINT","regionEnv":"B2_REGION","accessKeyIdEnv":"B2_ACCESS_KEY_ID","secretAccessKeyEnv":"B2_SECRET_ACCESS_KEY","forcePathStyle":true}]'
       - key: DATABASE_URL
         sync: false
       - key: PRELOGIN_HMAC_SECRET
@@ -45,7 +45,6 @@ services:
         sync: false
       - key: PUBLIC_ORIGIN
         sync: false
-      # Backend 1: Neon Object Storage (node ID "s3" kept for existing files)
       - key: S3_REGION
         sync: false
       - key: S3_ENDPOINT
@@ -55,26 +54,4 @@ services:
       - key: S3_ACCESS_KEY_ID
         sync: false
       - key: S3_SECRET_ACCESS_KEY
-        sync: false
-      # Backend 2: Cloudflare R2 (node ID "r2")
-      - key: R2_REGION
-        value: auto
-      - key: R2_ENDPOINT
-        sync: false
-      - key: R2_BUCKET
-        sync: false
-      - key: R2_ACCESS_KEY_ID
-        sync: false
-      - key: R2_SECRET_ACCESS_KEY
-        sync: false
-      # Backend 3: Backblaze B2 (node ID "b2")
-      - key: B2_REGION
-        sync: false
-      - key: B2_ENDPOINT
-        sync: false
-      - key: B2_BUCKET
-        sync: false
-      - key: B2_ACCESS_KEY_ID
-        sync: false
-      - key: B2_SECRET_ACCESS_KEY
         sync: false
