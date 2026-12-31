@@ -19,6 +19,12 @@ services:
         value: "1"
       - key: MIN_WRITE_REPLICAS
         value: "1"
+      - key: HEARTBEAT_INTERVAL_MS
+        value: "300000"
+      - key: NODE_DEAD_AFTER_MS
+        value: "600000"
+      - key: REPAIR_INTERVAL_MS
+        value: "600000"
       - key: SCRUB_INTERVAL_MS
         value: "86400000"
       - key: SCRUB_BYTE_BUDGET_BYTES

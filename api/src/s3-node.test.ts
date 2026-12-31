@@ -151,6 +151,9 @@ describe('S3/R2/B2 multi-backend distributed storage', () => {
     expect(cfg.scrubIntervalMs).toBe(86_400_000);
     // S3 mode defaults background full-blob scrubbing to 0 to avoid cloud egress charges
     expect(cfg.scrubByteBudgetBytes).toBe(0);
+    expect(cfg.heartbeatIntervalMs).toBe(300_000);
+    expect(cfg.nodeDeadAfterMs).toBe(600_000);
+    expect(cfg.repairIntervalMs).toBe(600_000);
 
     const cfgWithBudget = loadConfigFromEnv({
       DATABASE_URL: 'postgres://u:p@localhost:5432/db',

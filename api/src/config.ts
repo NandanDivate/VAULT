@@ -221,6 +221,10 @@ export function loadConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AppConf
   // so default background full-blob scrubbing to 0 bytes (disabled) in s3 mode.
   // Downloads still verify full SHA-256 on every read.
   const defaultScrubBudget = storageBackend === 's3' ? 0 : DEFAULT_SCRUB_BYTE_BUDGET_BYTES;
+  // Use calmer heartbeat/repair polling in s3 mode so idle servers don't burn Postgres compute/egress.
+  const defaultHeartbeatIntervalMs = storageBackend === 's3' ? 300_000 : 5000;
+  const defaultNodeDeadAfterMs = storageBackend === 's3' ? 600_000 : 30000;
+  const defaultRepairIntervalMs = storageBackend === 's3' ? 600_000 : 10000;
 
   return {
     port: parseIntEnv(env['PORT'], 3000),
@@ -241,9 +245,9 @@ export function loadConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AppConf
     s3Backends,
     replicaCount: parseIntEnv(env['REPLICA_COUNT'], defaultReplicaCount),
     minWriteReplicas: parseIntEnv(env['MIN_WRITE_REPLICAS'], defaultMinWrite),
-    heartbeatIntervalMs: parseIntEnv(env['HEARTBEAT_INTERVAL_MS'], 5000),
-    nodeDeadAfterMs: parseIntEnv(env['NODE_DEAD_AFTER_MS'], 30000),
-    repairIntervalMs: parseIntEnv(env['REPAIR_INTERVAL_MS'], 10000),
+    heartbeatIntervalMs: parseIntEnv(env['HEARTBEAT_INTERVAL_MS'], defaultHeartbeatIntervalMs),
+    nodeDeadAfterMs: parseIntEnv(env['NODE_DEAD_AFTER_MS'], defaultNodeDeadAfterMs),
+    repairIntervalMs: parseIntEnv(env['REPAIR_INTERVAL_MS'], defaultRepairIntervalMs),
     scrubIntervalMs: parseIntEnv(env['SCRUB_INTERVAL_MS'], DEFAULT_SCRUB_INTERVAL_MS),
     scrubByteBudgetBytes: parseNonNegativeIntEnv(
       env['SCRUB_BYTE_BUDGET_BYTES'],
