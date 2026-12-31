@@ -283,7 +283,7 @@ All limits and intervals are configured via environment variables (see [.env.exa
 | `NODE_DEAD_AFTER_MS` | `30000` | Time without heartbeat before marking node dead |
 | `REPAIR_INTERVAL_MS` | `10000` | Repair, delete-retry, and stale-upload cleanup interval |
 | `SCRUB_INTERVAL_MS` | `86400000` (24 h) | Minimum interval between full-blob scrub cycles (at most daily) |
-| `SCRUB_BYTE_BUDGET_BYTES` | `104857600` (100 MiB) | Maximum bytes read per scrub cycle |
+| `SCRUB_BYTE_BUDGET_BYTES` | `104857600` (`0` for `s3`) | Max bytes read per scrub cycle (`0` disables background scrubbing; downloads still verify SHA-256) |
 | `REGISTRATION_ENABLED` | `true` | Set `false` to disable open registration (`403`) |
 | `MAX_ACCOUNTS` | `50` | Atomic cap on total accounts (`0` = unlimited) |
 | `TRUSTED_PROXIES` | *(empty)* | Explicit trusted proxy IPs/CIDRs (e.g. Caddy's Docker network; never `trustProxy: true`) |

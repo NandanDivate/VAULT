@@ -149,7 +149,19 @@ describe('S3/R2/B2 multi-backend distributed storage', () => {
     expect(cfg.replicaCount).toBe(3);
     expect(cfg.minWriteReplicas).toBe(2);
     expect(cfg.scrubIntervalMs).toBe(86_400_000);
-    expect(cfg.scrubByteBudgetBytes).toBe(100 * 1024 * 1024);
+    // S3 mode defaults background full-blob scrubbing to 0 to avoid cloud egress charges
+    expect(cfg.scrubByteBudgetBytes).toBe(0);
+
+    const cfgWithBudget = loadConfigFromEnv({
+      DATABASE_URL: 'postgres://u:p@localhost:5432/db',
+      PRELOGIN_HMAC_SECRET: 'x'.repeat(32),
+      STORAGE_BACKEND: 's3',
+      S3_BUCKET: 'b',
+      S3_ACCESS_KEY_ID: 'ak',
+      S3_SECRET_ACCESS_KEY: 'sk',
+      SCRUB_BYTE_BUDGET_BYTES: '10485760'
+    });
+    expect(cfgWithBudget.scrubByteBudgetBytes).toBe(10_485_760);
 
     // Duplicate IDs rejected
     expect(() =>

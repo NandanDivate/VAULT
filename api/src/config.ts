@@ -217,6 +217,10 @@ export function loadConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AppConf
   const s3Count = s3Backends?.length ?? (s3 ? 1 : 0);
   const defaultReplicaCount = storageBackend === 's3' ? Math.min(3, s3Count) : 3;
   const defaultMinWrite = storageBackend === 's3' ? Math.min(2, s3Count) : 2;
+  // Cloud S3 providers handle internal bit-rot checksumming and bill public egress,
+  // so default background full-blob scrubbing to 0 bytes (disabled) in s3 mode.
+  // Downloads still verify full SHA-256 on every read.
+  const defaultScrubBudget = storageBackend === 's3' ? 0 : DEFAULT_SCRUB_BYTE_BUDGET_BYTES;
 
   return {
     port: parseIntEnv(env['PORT'], 3000),
@@ -241,9 +245,9 @@ export function loadConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AppConf
     nodeDeadAfterMs: parseIntEnv(env['NODE_DEAD_AFTER_MS'], 30000),
     repairIntervalMs: parseIntEnv(env['REPAIR_INTERVAL_MS'], 10000),
     scrubIntervalMs: parseIntEnv(env['SCRUB_INTERVAL_MS'], DEFAULT_SCRUB_INTERVAL_MS),
-    scrubByteBudgetBytes: parseIntEnv(
+    scrubByteBudgetBytes: parseNonNegativeIntEnv(
       env['SCRUB_BYTE_BUDGET_BYTES'],
-      DEFAULT_SCRUB_BYTE_BUDGET_BYTES
+      defaultScrubBudget
     ),
     sessionIdleMs: parseIntEnv(env['SESSION_IDLE_MS'], SESSION_IDLE_MS),
     sessionAbsoluteMs: parseIntEnv(env['SESSION_ABSOLUTE_MS'], SESSION_ABSOLUTE_MS),

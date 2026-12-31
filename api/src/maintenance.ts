@@ -303,6 +303,9 @@ export class MaintenanceCoordinator {
     const batchSize = opts?.batchSize ?? 50;
     const byteBudgetBytes =
       opts?.byteBudgetBytes ?? this.config.scrubByteBudgetBytes ?? DEFAULT_SCRUB_BYTE_BUDGET_BYTES;
+    if (byteBudgetBytes <= 0 && !opts?.force) {
+      return { scrubVerified: 0, scrubCorrupt: 0, bytesScrubbed: 0, skipped: true };
+    }
 
     this.scrubRunning = true;
     let scrubVerified = 0;
@@ -377,12 +380,15 @@ export class MaintenanceCoordinator {
     }, this.config.repairIntervalMs);
     repairTimer.unref();
 
-    const scrubTimer = setInterval(() => {
-      void this.runScrubCycle().catch(() => {});
-    }, this.config.scrubIntervalMs);
-    scrubTimer.unref();
+    this.timers.push(hbTimer, repairTimer);
 
-    this.timers.push(hbTimer, repairTimer, scrubTimer);
+    if ((this.config.scrubByteBudgetBytes ?? DEFAULT_SCRUB_BYTE_BUDGET_BYTES) > 0) {
+      const scrubTimer = setInterval(() => {
+        void this.runScrubCycle().catch(() => {});
+      }, this.config.scrubIntervalMs);
+      scrubTimer.unref();
+      this.timers.push(scrubTimer);
+    }
   }
 
   stop(): void {

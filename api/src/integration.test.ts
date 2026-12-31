@@ -744,6 +744,11 @@ describe('full distributed cluster integration tests (section 11)', () => {
       // Download still verifies SHA-256 even though scrub is skipped
       const downloaded = await downloadBuffer(cluster, user, fileA);
       expect(Buffer.from(downloaded.data).toString('utf8')).toBe('file A content');
+
+      // Setting budget to 0 disables background scrubbing completely
+      const zeroBudget = await cluster.maintenance.runScrubCycle({ byteBudgetBytes: 0 });
+      expect(zeroBudget.skipped).toBe(true);
+      expect(zeroBudget.bytesScrubbed).toBe(0);
     } finally {
       await cluster.destroy();
     }

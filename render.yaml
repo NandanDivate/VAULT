@@ -22,7 +22,7 @@ services:
       - key: SCRUB_INTERVAL_MS
         value: "86400000"
       - key: SCRUB_BYTE_BUDGET_BYTES
-        value: "104857600"
+        value: "0"
       - key: REGISTRATION_ENABLED
         value: "true"
       - key: MAX_ACCOUNTS

@@ -27,7 +27,7 @@ Vault ensures that plaintext files, filenames, MIME types, exact file sizes, pas
   - Background repair copies under-replicated or existing single-backend chunks to the remaining healthy backends.
   - Storage backends receive only random 32-hex chunk IDs (`chunks/<id>`), never user IDs, file IDs, or filenames.
 - **Full-blob scrubbing & download verification**:
-  - Background scrubbing runs **at most once per day** (`SCRUB_INTERVAL_MS=86400000`) and stops once `SCRUB_BYTE_BUDGET_BYTES` (default 100 MiB) is reached, preventing runaway read costs.
+  - Background scrubbing runs **at most once per day** (`SCRUB_INTERVAL_MS=86400000`) and stops once `SCRUB_BYTE_BUDGET_BYTES` is reached (default `100 MiB` in self-hosted `nodes` mode; **`0` / disabled** in `s3` mode to avoid cloud egress charges, since S3 providers perform internal checksumming).
   - Every download still verifies the full SHA-256 hash and AES-256-GCM tag of every chunk, bypassing corrupt replicas and triggering repair.
 
 ## Web, Proxy & API Defenses
