@@ -127,7 +127,7 @@ const { app: apiApp } = await createVaultApp(db, {
   publicOrigins: [`http://127.0.0.1:${webPort}`, `http://localhost:${webPort}`],
   secureCookies: false, // local HTTP only
   maxFileSizeBytes: 100 * 1024 * 1024,
-  userQuotaBytes: 1024 * 1024 * 1024,
+  userQuotaBytes: 500 * 1024 * 1024,
   replicaCount: 3,
   minWriteReplicas: 2,
   heartbeatIntervalMs: 5000,

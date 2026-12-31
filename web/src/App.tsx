@@ -48,7 +48,7 @@ export function App() {
   // Files state
   const [files, setFiles] = useState<DecryptedFileItem[]>([]);
   const [usedBytes, setUsedBytes] = useState(0);
-  const [quotaBytes, setQuotaBytes] = useState(1024 * 1024 * 1024);
+  const [quotaBytes, setQuotaBytes] = useState(500 * 1024 * 1024);
   const [maxFileSizeBytes, setMaxFileSizeBytes] = useState(MAX_FILE_SIZE_BYTES);
   const [progress, setProgress] = useState<{ label: string; percent: number } | null>(null);
   const [dragActive, setDragActive] = useState(false);

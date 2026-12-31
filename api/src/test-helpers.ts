@@ -139,7 +139,7 @@ export async function createTestCluster(
     publicOrigins: [origin],
     secureCookies: false,
     maxFileSizeBytes: 100 * 1024 * 1024,
-    userQuotaBytes: 1024 * 1024 * 1024,
+    userQuotaBytes: 500 * 1024 * 1024,
     replicaCount: 3,
     minWriteReplicas: 2,
     heartbeatIntervalMs: 5000,
