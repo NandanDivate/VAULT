@@ -15,8 +15,6 @@ services:
         value: "0.0.0.0"
       - key: STORAGE_BACKEND
         value: s3
-      - key: S3_REGION
-        value: auto
       - key: S3_FORCE_PATH_STYLE
         value: "true"
       - key: SECURE_COOKIES
@@ -30,6 +28,8 @@ services:
       - key: PRELOGIN_HMAC_SECRET
         sync: false
       - key: PUBLIC_ORIGIN
+        sync: false
+      - key: S3_REGION
         sync: false
       - key: S3_ENDPOINT
         sync: false

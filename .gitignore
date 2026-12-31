@@ -12,3 +12,4 @@ data/
 node_data/
 .local-vault/
 *.tsbuildinfo
+.neon
