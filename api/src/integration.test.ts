@@ -1,5 +1,7 @@
+import type { webcrypto } from 'node:crypto';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { Writable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import {
   CHUNK_SHA256_HEADER,
@@ -34,11 +36,11 @@ interface TestUser {
   password: string;
   cookie: string;
   vaultKeyRaw: Uint8Array;
-  vaultKey: CryptoKey;
+  vaultKey: webcrypto.CryptoKey;
   authKey: Uint8Array;
   recoveryKeyRaw: Uint8Array;
   recoveryAuth: Uint8Array;
-  recoveryKek: CryptoKey;
+  recoveryKek: webcrypto.CryptoKey;
 }
 
 async function registerUser(
@@ -325,7 +327,16 @@ describe('full distributed cluster integration tests (section 11)', () => {
   });
 
   it('enforces tenant isolation, zero plaintext leakage, interrupted uploads, offline deletes, and password/recovery access', async () => {
-    const cluster = await createTestCluster(6);
+    let capturedLogs = '';
+    const logStream = new Writable({
+      write(chunk, _enc, cb) {
+        capturedLogs += chunk.toString('utf8');
+        cb();
+      }
+    });
+    const cluster = await createTestCluster(6, undefined, {
+      logger: { stream: logStream, level: 'info' }
+    });
     try {
       const markerText = 'TOP_SECRET_MARKER_987654321';
       const secretFilename = 'confidential-tax-return-XYZ.pdf';
@@ -396,7 +407,7 @@ describe('full distributed cluster integration tests (section 11)', () => {
         ).statusCode
       ).toBe(404);
 
-      // Test 7: Marker, filename, and password NEVER appear in DB or node volumes
+      // Test 7: Marker, filename, and password NEVER appear in DB, node volumes, or logs
       const usersDump = JSON.stringify((await cluster.db.query('SELECT * FROM users')).rows);
       const filesDump = JSON.stringify((await cluster.db.query('SELECT * FROM files')).rows);
       const chunksDump = JSON.stringify((await cluster.db.query('SELECT * FROM chunks')).rows);
@@ -404,6 +415,10 @@ describe('full distributed cluster integration tests (section 11)', () => {
       expect(dbDump).not.toContain(markerText);
       expect(dbDump).not.toContain(secretFilename);
       expect(dbDump).not.toContain(secretPassword);
+      expect(capturedLogs.length).toBeGreaterThan(0);
+      expect(capturedLogs).not.toContain(markerText);
+      expect(capturedLogs).not.toContain(secretFilename);
+      expect(capturedLogs).not.toContain(secretPassword);
 
       for (const node of cluster.nodes) {
         const entries = await readdir(node.dataDir);

@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import type { OutgoingHttpHeaders } from 'node:http';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -73,7 +74,11 @@ export interface RunningTestNode {
   start(): Promise<void>;
 }
 
-export async function createTestCluster(nodeCount = 6, configOverrides?: Partial<AppConfig>) {
+export async function createTestCluster(
+  nodeCount = 6,
+  configOverrides?: Partial<AppConfig>,
+  appOptions?: { logger?: boolean | Record<string, unknown> }
+) {
   const rootDir = await mkdtemp(join(tmpdir(), 'vault-cluster-test-'));
   const nodes: RunningTestNode[] = [];
   const nodeConfigs: StorageNodeConfig[] = [];
@@ -145,7 +150,7 @@ export async function createTestCluster(nodeCount = 6, configOverrides?: Partial
     ...configOverrides
   };
 
-  const handle: VaultAppHandle = await createVaultApp(db, config);
+  const handle: VaultAppHandle = await createVaultApp(db, config, appOptions);
 
   const destroy = async () => {
     await handle.app.close();
@@ -157,9 +162,9 @@ export async function createTestCluster(nodeCount = 6, configOverrides?: Partial
   return { db, config, origin, nodes, rootDir, ...handle, destroy };
 }
 
-export function extractCookie(res: { headers: Record<string, string | string[] | undefined> }): string {
+export function extractCookie(res: { headers: OutgoingHttpHeaders }): string {
   const raw = res.headers['set-cookie'];
   const first = Array.isArray(raw) ? raw[0] : raw;
   if (!first) return '';
-  return first.split(';')[0]!;
+  return String(first).split(';')[0]!;
 }

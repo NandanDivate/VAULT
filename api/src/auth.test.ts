@@ -276,4 +276,64 @@ describe('authentication and session security', () => {
       await cluster.destroy();
     }
   });
+
+  it('enforces idle and absolute session timeouts', async () => {
+    const cluster = await createTestCluster(3, {
+      sessionIdleMs: 1000,
+      sessionAbsoluteMs: 3000
+    });
+    try {
+      const { app, db, origin } = cluster;
+      const userId = randomUuid();
+      const master = randomBytes(32);
+      const vaultKey = randomBytes(32);
+      const recKey = randomBytes(32);
+      const { authKey, kek } = await deriveAccountKeys(master);
+      const { recoveryAuth, recoveryKek } = await deriveRecoveryKeys(recKey);
+
+      const reg = await app.inject({
+        method: 'POST',
+        url: '/auth/register',
+        headers: { origin },
+        payload: {
+          userId,
+          email: 'timeout@example.com',
+          salt: bytesToBase64(randomBytes(16)),
+          kdfParams: DEFAULT_KDF_PARAMS_TYPED,
+          authKey: bytesToBase64(authKey),
+          wrappedVaultKey: bytesToBase64(await wrapKey(kek, vaultKey, vaultAad(userId))),
+          recoveryWrappedKey: bytesToBase64(await wrapKey(recoveryKek, vaultKey, recoveryAad(userId))),
+          recoveryAuth: bytesToBase64(recoveryAuth)
+        }
+      });
+      const cookie = extractCookie(reg);
+
+      // Backdate last_seen beyond idle timeout
+      await db.query("UPDATE sessions SET last_seen = NOW() - INTERVAL '10 seconds' WHERE user_id = $1", [userId]);
+      const idleRes = await app.inject({
+        method: 'GET',
+        url: '/auth/me',
+        headers: { cookie }
+      });
+      expect(idleRes.statusCode).toBe(401);
+
+      // Login again, backdate expires_at beyond absolute timeout
+      const login = await app.inject({
+        method: 'POST',
+        url: '/auth/login',
+        headers: { origin },
+        payload: { email: 'timeout@example.com', authKey: bytesToBase64(authKey) }
+      });
+      const cookie2 = extractCookie(login);
+      await db.query("UPDATE sessions SET expires_at = NOW() - INTERVAL '10 seconds' WHERE user_id = $1", [userId]);
+      const absRes = await app.inject({
+        method: 'GET',
+        url: '/auth/me',
+        headers: { cookie: cookie2 }
+      });
+      expect(absRes.statusCode).toBe(401);
+    } finally {
+      await cluster.destroy();
+    }
+  });
 });

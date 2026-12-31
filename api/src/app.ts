@@ -18,10 +18,10 @@ export interface VaultAppHandle {
 export async function createVaultApp(
   db: DbClient,
   config: AppConfig,
-  options?: { logger?: boolean }
+  options?: { logger?: boolean | Record<string, unknown> }
 ): Promise<VaultAppHandle> {
   const app = Fastify({
-    logger: options?.logger ?? false,
+    logger: (options?.logger ?? false) as boolean,
     bodyLimit: MAX_ENCRYPTED_CHUNK_BYTES,
     trustProxy: true
   });
