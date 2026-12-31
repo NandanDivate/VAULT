@@ -12,4 +12,6 @@ data/
 node_data/
 .local-vault/
 *.tsbuildinfo
+*.md
+!README.md
 .neon

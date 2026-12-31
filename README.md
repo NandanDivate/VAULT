@@ -23,7 +23,6 @@ Upload any file from your browser (0 bytes to 100 MiB). Your browser splits it i
 - [Chaos Testing (Self-Hosted 6-Node Mode)](#chaos-testing-self-hosted-6-node-mode)
 - [Configuration](#configuration)
 - [Backup & Restore](#backup--restore)
-- [More Documentation](#more-documentation)
 
 ---
 
@@ -125,8 +124,6 @@ Render Web Service (Fastify Coordinator API)
 4. **6 nodes on one machine are not independent** — real fault tolerance requires separate physical machines/disks.
 5. **Losing both password and recovery key is permanent.** There is no backdoor.
 
-See [SECURITY.md](SECURITY.md) for the full threat model.
-
 ---
 
 ## Tech Stack & Project Layout
@@ -191,10 +188,10 @@ Open **`https://localhost`** and accept Caddy's self-signed `tls internal` certi
 
 ### Option 3: Deploy Publicly for $0/Month
 
-Follow the step-by-step guide in **[DEPLOY_FREE.md](DEPLOY_FREE.md)** using:
-- **Neon** (free PostgreSQL + private S3-compatible Object Storage bucket `vault-chunks`)
-- **Render** (free Docker web service via `render.yaml`)
-- **Cloudflare Pages** (free global HTTPS frontend + same-origin proxy `functions/api/[[path]].ts`)
+Deploy publicly for \$0/month using:
+- **Neon** (free PostgreSQL + private S3-compatible Object Storage bucket `vault-chunks`, declared in `neon.ts`)
+- **Render** (free Docker web service via `render.yaml` with `STORAGE_BACKEND=s3`)
+- **Cloudflare Pages** (free global HTTPS frontend + same-origin proxy `functions/api/[[path]].ts` with `API_ORIGIN` pointing to Render, and `PUBLIC_ORIGIN` on Render set to your `*.pages.dev` URL)
 
 ---
 
@@ -328,13 +325,3 @@ docker compose up -d
 ```
 
 Because each chunk has 3 replicas in `nodes` mode, the repair loop can rebuild missing blobs even if up to 2 node backups are lost.
-
----
-
-## More Documentation
-
-- **[DEPLOY_FREE.md](DEPLOY_FREE.md)** — step-by-step free cloud deployment (Neon + Render + Cloudflare Pages)
-- **[LEARN.md](LEARN.md)** — beginner-friendly deep dive + 15 interview questions and answers
-- **[SECURITY.md](SECURITY.md)** — cryptographic design, web defenses, threat model, and known limits
-- **[DECISIONS.md](DECISIONS.md)** — every architectural decision made while building Vault
-- **[BUILD_REPORT.md](BUILD_REPORT.md)** — build log and original verification results
