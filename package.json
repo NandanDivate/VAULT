@@ -1,0 +1,28 @@
+{
+  "name": "vault",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "node",
+    "api",
+    "web"
+  ],
+  "scripts": {
+    "build": "npm run build -w shared && npm run build -w node && npm run build -w api && npm run build -w web",
+    "typecheck": "npm run typecheck -w shared && npm run typecheck -w node && npm run typecheck -w api && npm run typecheck -w web",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "ci": "npm run typecheck && npm run build && npm test"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "tsx": "4.23.18",
+    "typescript": "5.9.3",
+    "vitest": "3.2.7"
+  }
+}

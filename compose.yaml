@@ -1,0 +1,186 @@
+name: vault
+
+services:
+  proxy:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "443:443"
+      - "80:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+    networks:
+      - frontend
+      - internal
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: "3000"
+      HOST: "0.0.0.0"
+      NODE_ENV: "production"
+      DATABASE_URL: "postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}"
+      STORAGE_NODES_JSON: >-
+        [{"id":"node1","url":"http://node1:4001","secretEnv":"NODE_1_SECRET"},
+         {"id":"node2","url":"http://node2:4002","secretEnv":"NODE_2_SECRET"},
+         {"id":"node3","url":"http://node3:4003","secretEnv":"NODE_3_SECRET"},
+         {"id":"node4","url":"http://node4:4004","secretEnv":"NODE_4_SECRET"},
+         {"id":"node5","url":"http://node5:4005","secretEnv":"NODE_5_SECRET"},
+         {"id":"node6","url":"http://node6:4006","secretEnv":"NODE_6_SECRET"}]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      node1:
+        condition: service_started
+      node2:
+        condition: service_started
+      node3:
+        condition: service_started
+      node4:
+        condition: service_started
+      node5:
+        condition: service_started
+      node6:
+        condition: service_started
+    networks:
+      - internal
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB}"
+      POSTGRES_USER: "${POSTGRES_USER}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - internal
+
+  node1:
+    build:
+      context: .
+      dockerfile: node/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ID: "node1"
+      PORT: "4001"
+      HOST: "0.0.0.0"
+      DATA_DIR: "/data"
+      NODE_SECRET: "${NODE_1_SECRET}"
+    volumes:
+      - node1_data:/data
+    networks:
+      - internal
+
+  node2:
+    build:
+      context: .
+      dockerfile: node/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ID: "node2"
+      PORT: "4002"
+      HOST: "0.0.0.0"
+      DATA_DIR: "/data"
+      NODE_SECRET: "${NODE_2_SECRET}"
+    volumes:
+      - node2_data:/data
+    networks:
+      - internal
+
+  node3:
+    build:
+      context: .
+      dockerfile: node/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ID: "node3"
+      PORT: "4003"
+      HOST: "0.0.0.0"
+      DATA_DIR: "/data"
+      NODE_SECRET: "${NODE_3_SECRET}"
+    volumes:
+      - node3_data:/data
+    networks:
+      - internal
+
+  node4:
+    build:
+      context: .
+      dockerfile: node/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ID: "node4"
+      PORT: "4004"
+      HOST: "0.0.0.0"
+      DATA_DIR: "/data"
+      NODE_SECRET: "${NODE_4_SECRET}"
+    volumes:
+      - node4_data:/data
+    networks:
+      - internal
+
+  node5:
+    build:
+      context: .
+      dockerfile: node/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ID: "node5"
+      PORT: "4005"
+      HOST: "0.0.0.0"
+      DATA_DIR: "/data"
+      NODE_SECRET: "${NODE_5_SECRET}"
+    volumes:
+      - node5_data:/data
+    networks:
+      - internal
+
+  node6:
+    build:
+      context: .
+      dockerfile: node/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ID: "node6"
+      PORT: "4006"
+      HOST: "0.0.0.0"
+      DATA_DIR: "/data"
+      NODE_SECRET: "${NODE_6_SECRET}"
+    volumes:
+      - node6_data:/data
+    networks:
+      - internal
+
+networks:
+  frontend:
+  internal:
+    internal: true
+
+volumes:
+  caddy_data:
+  caddy_config:
+  postgres_data:
+  node1_data:
+  node2_data:
+  node3_data:
+  node4_data:
+  node5_data:
+  node6_data:

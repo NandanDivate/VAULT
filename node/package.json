@@ -1,0 +1,16 @@
+{
+  "name": "@vault/node",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/server.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/server.js"
+  },
+  "dependencies": {
+    "@vault/shared": "1.0.0",
+    "fastify": "5.12.10"
+  }
+}
