@@ -23,15 +23,6 @@ function formatBytes(bytes: number): string {
   return `${exp === 0 ? val : val.toFixed(val < 10 ? 2 : 1)} ${units[exp]}`;
 }
 
-function LockIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-    </svg>
-  );
-}
-
 export function App() {
   const [screen, setScreen] = useState<Screen>('login');
   const [session, setSession] = useState<VaultSession | null>(null);
@@ -48,7 +39,9 @@ export function App() {
   const [recoveryInput, setRecoveryInput] = useState('');
   const [shownRecoveryKey, setShownRecoveryKey] = useState<string | null>(null);
   const [recoveryConfirmed, setRecoveryConfirmed] = useState(false);
-  const [pendingRegPayload, setPendingRegPayload] = useState<Awaited<ReturnType<typeof prepareRegistration>> | null>(null);
+  const [pendingRegPayload, setPendingRegPayload] = useState<Awaited<
+    ReturnType<typeof prepareRegistration>
+  > | null>(null);
 
   // Files state
   const [files, setFiles] = useState<DecryptedFileItem[]>([]);
@@ -155,7 +148,7 @@ export function App() {
       setRecoveryConfirmed(false);
       setSession(nextSession);
       setScreen('files');
-      setNotice('Account created. All files are end-to-end encrypted in your browser.');
+      setNotice('Account created. Encryption keys remain strictly in memory.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Registration failed');
     } finally {
@@ -182,7 +175,7 @@ export function App() {
       setNewPasswordConfirm('');
       setShownRecoveryKey(res.newRecoveryKeyFormatted);
       setRecoveryConfirmed(false);
-      setNotice('Account recovered and all previous sessions were revoked. Save your new recovery key.');
+      setNotice('Account recovered. All prior sessions were revoked.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Recovery failed');
     } finally {
@@ -211,7 +204,7 @@ export function App() {
         setProgress({ label: info.phase, percent: info.percent });
       });
       setProgress(null);
-      setNotice(`Uploaded "${file.name}" securely.`);
+      setNotice(`Uploaded "${file.name}".`);
       await refreshFiles(session);
     } catch (err) {
       setProgress(null);
@@ -282,7 +275,7 @@ export function App() {
       setCurrentPassword('');
       setNewPassword('');
       setNewPasswordConfirm('');
-      setNotice('Password updated. All other sessions were revoked. Your files were not re-encrypted.');
+      setNotice('Password updated. Prior sessions were revoked. Existing files were not re-encrypted.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Password change failed');
     } finally {
@@ -296,33 +289,37 @@ export function App() {
       await navigator.clipboard.writeText(shownRecoveryKey);
       setNotice('Recovery key copied to clipboard.');
     } catch {
-      setError('Could not copy automatically. Please select and copy the key manually.');
+      setError('Could not copy automatically. Select and copy the key manually.');
     }
   };
 
-  // Unauthenticated screens
   if (!session) {
     return (
       <div className="app-shell">
         <main className="auth-wrapper">
           <div className="auth-card">
-            <div className="brand">
-              <div className="brand-badge">
-                <LockIcon />
-              </div>
-              <div>
-                <p className="brand-title">Vault</p>
-                <p className="brand-subtitle">Zero-knowledge distributed storage</p>
-              </div>
+            <div className="brand-header">
+              <p className="wordmark">Vault</p>
+              <p className="wordmark-sub">Encrypted Storage</p>
             </div>
 
-            {error && <div className="alert alert-error" role="alert">{error}</div>}
-            {notice && <div className="alert alert-success" role="status">{notice}</div>}
+            {error && (
+              <div className="alert alert-error" role="alert">
+                {error}
+              </div>
+            )}
+            {notice && (
+              <div className="alert alert-success" role="status">
+                {notice}
+              </div>
+            )}
 
             {screen === 'login' && (
               <form onSubmit={handleLogin}>
                 <h1>Sign in</h1>
-                <p className="muted">Your password never leaves your browser. Keys exist only in memory.</p>
+                <p className="muted">
+                  Keys are derived client-side and kept in memory only.
+                </p>
                 <div className="field">
                   <label htmlFor="login-email">Email</label>
                   <input
@@ -346,7 +343,7 @@ export function App() {
                   />
                 </div>
                 <button type="submit" className="btn btn-primary btn-full" disabled={busy}>
-                  {busy ? 'Deriving key…' : 'Sign in'}
+                  {busy ? 'Deriving key...' : 'Sign in'}
                 </button>
                 <div className="auth-links">
                   <button
@@ -377,9 +374,11 @@ export function App() {
             {screen === 'register' && !pendingRegPayload && (
               <form onSubmit={handleStartRegister}>
                 <h1>Create account</h1>
-                <p className="muted">Use at least {MIN_PASSWORD_LENGTH} characters. A recovery key will be shown once.</p>
+                <p className="muted">
+                  Minimum {MIN_PASSWORD_LENGTH} characters. A recovery key is generated once.
+                </p>
                 <div className="alert alert-warning">
-                  Losing both your password and recovery key permanently loses access to all files.
+                  Losing both your password and recovery key permanently loses access to your files.
                 </div>
                 <div className="field">
                   <label htmlFor="reg-email">Email</label>
@@ -417,7 +416,7 @@ export function App() {
                   />
                 </div>
                 <button type="submit" className="btn btn-primary btn-full" disabled={busy}>
-                  {busy ? 'Generating encrypted keys…' : 'Continue'}
+                  {busy ? 'Generating keys...' : 'Continue'}
                 </button>
                 <div className="auth-links">
                   <button
@@ -436,11 +435,13 @@ export function App() {
 
             {screen === 'register' && pendingRegPayload && shownRecoveryKey && (
               <div>
-                <h1>Save your recovery key</h1>
+                <h1>Save recovery key</h1>
                 <div className="alert alert-warning">
-                  This key is shown <strong>only once</strong>. Losing both your password and recovery key permanently loses your files.
+                  Shown <strong>once</strong>. Losing both your password and recovery key permanently loses your files.
                 </div>
-                <div className="recovery-box" aria-label="Recovery key">{shownRecoveryKey}</div>
+                <div className="recovery-box" aria-label="Recovery key">
+                  {shownRecoveryKey}
+                </div>
                 <button type="button" className="btn btn-secondary btn-full" onClick={copyRecoveryKey}>
                   Copy recovery key
                 </button>
@@ -450,7 +451,7 @@ export function App() {
                     checked={recoveryConfirmed}
                     onChange={(e) => setRecoveryConfirmed(e.target.checked)}
                   />
-                  <span>I have saved my recovery key in a safe place outside this browser.</span>
+                  <span>I have saved this recovery key outside this browser.</span>
                 </label>
                 <button
                   type="button"
@@ -458,7 +459,7 @@ export function App() {
                   disabled={!recoveryConfirmed || busy}
                   onClick={handleFinishRegister}
                 >
-                  {busy ? 'Creating account…' : 'Complete registration'}
+                  {busy ? 'Creating account...' : 'Complete registration'}
                 </button>
               </div>
             )}
@@ -512,7 +513,7 @@ export function App() {
                   />
                 </div>
                 <button type="submit" className="btn btn-primary btn-full" disabled={busy}>
-                  {busy ? 'Recovering account…' : 'Reset password'}
+                  {busy ? 'Recovering...' : 'Reset password'}
                 </button>
                 <div className="auth-links">
                   <button
@@ -531,9 +532,9 @@ export function App() {
 
             {screen === 'recovery' && shownRecoveryKey && (
               <div>
-                <h1>Save your new recovery key</h1>
+                <h1>Save new recovery key</h1>
                 <div className="alert alert-warning">
-                  Your old recovery key no longer works. Losing both your password and this new recovery key permanently loses your files.
+                  Your old recovery key is invalidated. Losing both your password and this key permanently loses your files.
                 </div>
                 <div className="recovery-box">{shownRecoveryKey}</div>
                 <button type="button" className="btn btn-secondary btn-full" onClick={copyRecoveryKey}>
@@ -545,7 +546,7 @@ export function App() {
                     checked={recoveryConfirmed}
                     onChange={(e) => setRecoveryConfirmed(e.target.checked)}
                   />
-                  <span>I have saved my new recovery key securely.</span>
+                  <span>I have saved this new recovery key securely.</span>
                 </label>
                 <button
                   type="button"
@@ -568,21 +569,17 @@ export function App() {
     );
   }
 
-  // Authenticated shell
   const quotaPct = quotaBytes > 0 ? Math.min(100, Math.round((usedBytes / quotaBytes) * 100)) : 0;
 
   return (
     <div className="app-shell">
       <header className="topbar">
         <div className="topbar-inner">
-          <div className="brand" style={{ marginBottom: 0 }}>
-            <div className="brand-badge">
-              <LockIcon />
-            </div>
-            <span className="brand-title">Vault</span>
-          </div>
+          <span className="wordmark">Vault</span>
           <nav className="topbar-nav">
-            <span className="user-pill" title={session.email}>{session.email}</span>
+            <span className="account-label" title={session.email}>
+              {session.email}
+            </span>
             <button
               type="button"
               className={`btn btn-sm ${screen === 'files' ? 'btn-primary' : 'btn-secondary'}`}
@@ -611,14 +608,22 @@ export function App() {
       </header>
 
       <main className="container">
-        {error && <div className="alert alert-error" role="alert">{error}</div>}
-        {notice && <div className="alert alert-success" role="status">{notice}</div>}
+        {error && (
+          <div className="alert alert-error" role="alert">
+            {error}
+          </div>
+        )}
+        {notice && (
+          <div className="alert alert-success" role="status">
+            {notice}
+          </div>
+        )}
 
         {progress && (
-          <div className="card" aria-live="polite">
-            <div className="quota-row">
+          <div className="panel" aria-live="polite">
+            <div className="status-row">
               <span>{progress.label}</span>
-              <span>{progress.percent}%</span>
+              <span className="status-value">{progress.percent}%</span>
             </div>
             <div className="progress-track">
               <div className="progress-fill" style={{ width: `${progress.percent}%` }} />
@@ -628,23 +633,25 @@ export function App() {
 
         {screen === 'files' && (
           <>
-            <section className="card">
-              <div className="quota-row">
-                <span>Encrypted storage used</span>
-                <span>{formatBytes(usedBytes)} / {formatBytes(quotaBytes)} ({quotaPct}%)</span>
+            <section className="panel">
+              <div className="status-row">
+                <span>Storage quota</span>
+                <span className="status-value">
+                  {formatBytes(usedBytes)} / {formatBytes(quotaBytes)} ({quotaPct}%)
+                </span>
               </div>
               <div className="progress-track">
                 <div className="progress-fill" style={{ width: `${quotaPct}%` }} />
               </div>
             </section>
 
-            <section className="card">
-              <h2>Upload file</h2>
-              <p className="muted">
-                Files are split into 4 MiB chunks, padded, and encrypted with AES-256-GCM in your browser (max {formatBytes(maxFileSizeBytes)}).
-              </p>
+            <section className="panel">
+              <div className="panel-header">
+                <h2>Upload</h2>
+                <span className="col-mono">Max {formatBytes(maxFileSizeBytes)} · 4 MiB AES-256-GCM chunks</span>
+              </div>
               <div
-                className={`dropzone ${dragActive ? 'active' : ''}`}
+                className={`upload-row ${dragActive ? 'active' : ''}`}
                 onClick={() => fileInputRef.current?.click()}
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -667,49 +674,80 @@ export function App() {
                     if (chosen) void handleUpload(chosen);
                   }}
                 />
-                <p style={{ margin: '0 0 0.35rem', fontWeight: 600 }}>
-                  {busy ? 'Working…' : 'Tap to choose a file or drop it here'}
-                </p>
-                <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                  Any file type supported, including 0-byte files.
-                </p>
+                <div>
+                  <p className="upload-title">
+                    {busy ? 'Operation in progress...' : 'Drop a file here or select from disk'}
+                  </p>
+                  <p className="upload-sub">
+                    Encrypted client-side before transmission. Any file type, including 0 bytes.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={busy}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    fileInputRef.current?.click();
+                  }}
+                >
+                  Choose file
+                </button>
               </div>
             </section>
 
-            <section className="card">
-              <h2>Your files</h2>
+            <section className="panel">
+              <div className="panel-header">
+                <h2>Your files</h2>
+                <span className="col-mono">
+                  {files.length} {files.length === 1 ? 'object' : 'objects'}
+                </span>
+              </div>
               {files.length === 0 ? (
                 <div className="empty-state">No files uploaded yet.</div>
               ) : (
-                <div className="file-list">
-                  {files.map((item) => (
-                    <div className="file-row" key={item.summary.id}>
-                      <div className="file-info">
-                        <div className="file-name">{item.metadata.filename}</div>
-                        <div className="file-meta">
-                          {formatBytes(item.metadata.size)} · {item.metadata.chunkCount} chunk{item.metadata.chunkCount === 1 ? '' : 's'} · {new Date(item.summary.createdAt).toLocaleString()}
-                        </div>
-                      </div>
-                      <div className="file-actions">
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-primary"
-                          disabled={busy || Boolean(item.error)}
-                          onClick={() => void handleDownload(item)}
-                        >
-                          Download
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-danger"
-                          disabled={busy}
-                          onClick={() => void handleDelete(item)}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                <div className="table-wrap">
+                  <table className="file-table">
+                    <thead>
+                      <tr>
+                        <th>Filename</th>
+                        <th>Size</th>
+                        <th>Chunks</th>
+                        <th>Uploaded</th>
+                        <th style={{ textAlign: 'right' }}>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {files.map((item) => (
+                        <tr key={item.summary.id}>
+                          <td className="col-name">{item.metadata.filename}</td>
+                          <td className="col-mono">{formatBytes(item.metadata.size)}</td>
+                          <td className="col-mono">{item.metadata.chunkCount}</td>
+                          <td className="col-mono">
+                            {new Date(item.summary.createdAt).toLocaleString()}
+                          </td>
+                          <td className="col-actions">
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-primary"
+                              disabled={busy || Boolean(item.error)}
+                              onClick={() => void handleDownload(item)}
+                            >
+                              Download
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-danger"
+                              disabled={busy}
+                              onClick={() => void handleDelete(item)}
+                            >
+                              Delete
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               )}
             </section>
@@ -717,13 +755,15 @@ export function App() {
         )}
 
         {screen === 'settings' && (
-          <section className="card" style={{ maxWidth: 520, margin: '0 auto' }}>
-            <h2>Change password</h2>
+          <section className="panel" style={{ maxWidth: 520, margin: '0 auto' }}>
+            <div className="panel-header">
+              <h2>Change password</h2>
+            </div>
             <p className="muted">
-              Changing your password re-wraps your vault key only. Existing encrypted files do not need to be re-encrypted.
+              Re-wraps your vault key only. Stored encrypted chunks are not re-encrypted.
             </p>
             <div className="alert alert-warning">
-              Remember: losing both your password and recovery key permanently loses access to your files.
+              Losing both your password and recovery key permanently loses access to your files.
             </div>
             <form onSubmit={handlePasswordChange}>
               <div className="field">
@@ -759,14 +799,14 @@ export function App() {
                 />
               </div>
               <button type="submit" className="btn btn-primary btn-full" disabled={busy}>
-                {busy ? 'Re-wrapping vault key…' : 'Update password'}
+                {busy ? 'Re-wrapping key...' : 'Update password'}
               </button>
             </form>
           </section>
         )}
 
         <p className="footer-note">
-          Keys remain strictly in memory. Reloading this page locks the vault and requires sign-in again.
+          Encryption keys exist in memory only. Reloading this page locks the vault and requires sign-in.
         </p>
       </main>
     </div>
