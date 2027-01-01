@@ -373,12 +373,17 @@ describe('S3/R2/B2 multi-backend distributed storage', () => {
       await maintenance.runRepairCycle();
       expect(r2Fake.store.has(`chunks/${newChunkId}`)).toBe(true);
 
-      // Corrupt b2's copy -> scrub detects it -> repair restores valid bytes
+      // Corrupt b2's copy -> without force/allowS3Scrub, periodic scrub refuses to download blobs in s3 mode
       const b2Key = `chunks/${newChunkId}`;
       const corruptBytes = Buffer.from(b2Fake.store.get(b2Key)!);
       corruptBytes[5]! ^= 0xff;
       b2Fake.store.set(b2Key, corruptBytes);
 
+      const skippedScrub = await maintenance.runScrubCycle();
+      expect(skippedScrub.skipped).toBe(true);
+      expect(skippedScrub.bytesScrubbed).toBe(0);
+
+      // Explicit force scrub detects it -> repair restores valid bytes
       const scrubRes = await maintenance.runScrubCycle({ force: true });
       expect(scrubRes.scrubCorrupt).toBe(1);
 

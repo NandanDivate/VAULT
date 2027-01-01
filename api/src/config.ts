@@ -50,6 +50,8 @@ export interface AppConfig {
   repairIntervalMs: number;
   scrubIntervalMs: number;
   scrubByteBudgetBytes?: number;
+  /** Must be explicitly true to allow periodic full-blob scrubbing in s3 mode (prevents accidental egress burn). */
+  allowS3Scrub?: boolean;
   sessionIdleMs: number;
   sessionAbsoluteMs: number;
   pendingUploadTtlMs: number;
@@ -253,6 +255,7 @@ export function loadConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AppConf
       env['SCRUB_BYTE_BUDGET_BYTES'],
       defaultScrubBudget
     ),
+    allowS3Scrub: env['ALLOW_S3_SCRUB'] === 'true',
     sessionIdleMs: parseIntEnv(env['SESSION_IDLE_MS'], SESSION_IDLE_MS),
     sessionAbsoluteMs: parseIntEnv(env['SESSION_ABSOLUTE_MS'], SESSION_ABSOLUTE_MS),
     pendingUploadTtlMs: parseIntEnv(env['PENDING_UPLOAD_TTL_MS'], PENDING_UPLOAD_TTL_MS),

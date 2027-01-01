@@ -303,8 +303,13 @@ export class MaintenanceCoordinator {
     const batchSize = opts?.batchSize ?? 50;
     const byteBudgetBytes =
       opts?.byteBudgetBytes ?? this.config.scrubByteBudgetBytes ?? DEFAULT_SCRUB_BYTE_BUDGET_BYTES;
-    if (byteBudgetBytes <= 0 && !opts?.force) {
-      return { scrubVerified: 0, scrubCorrupt: 0, bytesScrubbed: 0, skipped: true };
+    if (!opts?.force) {
+      if (this.config.storageBackend === 's3' && !this.config.allowS3Scrub) {
+        return { scrubVerified: 0, scrubCorrupt: 0, bytesScrubbed: 0, skipped: true };
+      }
+      if (byteBudgetBytes <= 0) {
+        return { scrubVerified: 0, scrubCorrupt: 0, bytesScrubbed: 0, skipped: true };
+      }
     }
 
     this.scrubRunning = true;
@@ -382,7 +387,11 @@ export class MaintenanceCoordinator {
 
     this.timers.push(hbTimer, repairTimer);
 
-    if ((this.config.scrubByteBudgetBytes ?? DEFAULT_SCRUB_BYTE_BUDGET_BYTES) > 0) {
+    const scrubAllowed =
+      (this.config.scrubByteBudgetBytes ?? DEFAULT_SCRUB_BYTE_BUDGET_BYTES) > 0 &&
+      (this.config.storageBackend !== 's3' || Boolean(this.config.allowS3Scrub));
+
+    if (scrubAllowed) {
       const scrubTimer = setInterval(() => {
         void this.runScrubCycle().catch(() => {});
       }, this.config.scrubIntervalMs);

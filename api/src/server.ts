@@ -13,6 +13,21 @@ await runMigrations(db, migrationsDir);
 
 const { app } = await createVaultApp(db, config, { logger: true });
 
+app.log.info(
+  {
+    storageBackend: config.storageBackend ?? 'nodes',
+    replicaCount: config.replicaCount,
+    minWriteReplicas: config.minWriteReplicas,
+    heartbeatIntervalMs: config.heartbeatIntervalMs,
+    nodeDeadAfterMs: config.nodeDeadAfterMs,
+    repairIntervalMs: config.repairIntervalMs,
+    scrubIntervalMs: config.scrubIntervalMs,
+    scrubByteBudgetBytes: config.scrubByteBudgetBytes ?? 0,
+    allowS3Scrub: config.allowS3Scrub ?? false
+  },
+  'Vault coordinator starting'
+);
+
 const shutdown = async () => {
   await app.close();
   await db.close();
