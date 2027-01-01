@@ -10,10 +10,9 @@ interface LegalViewProps {
   onNavigate: (page: LegalPageId) => void;
 }
 
-const CONTACT_EMAIL = '[contact@yourdomain.com]';
-const ABUSE_EMAIL = '[abuse@yourdomain.com]';
-const OPERATOR_NAME = '[Operator Name]';
-const JURISDICTION = '[Your Country / State]';
+const CONTACT_EMAIL = 'nandan.divate25@gmail.com';
+const OPERATOR_NAME = 'Nandan Divate';
+const JURISDICTION = 'Karnataka, India';
 
 export function LegalPage({ page, onBack, onNavigate }: LegalViewProps) {
   return (
@@ -66,13 +65,6 @@ export function LegalPage({ page, onBack, onNavigate }: LegalViewProps) {
         </div>
 
         <article className="legal-doc">
-          <div className="alert alert-warning">
-            <strong>Template notice:</strong> Replace the bracketed placeholders (
-            <code>{OPERATOR_NAME}</code>, <code>{CONTACT_EMAIL}</code>,{' '}
-            <code>{ABUSE_EMAIL}</code>, <code>{JURISDICTION}</code>) with your real details
-            and have a qualified lawyer review these policies before operating commercially.
-          </div>
-
           {page === 'privacy' && <PrivacyContent />}
           {page === 'terms' && <TermsContent />}
           {page === 'cookies' && <CookiesContent />}
@@ -329,7 +321,7 @@ function AcceptableUseContent() {
       </p>
       <p>
         Send reports (including the relevant account identifier, legal basis, and contact
-        details) to <code>{ABUSE_EMAIL}</code>.
+        details) to <code>{CONTACT_EMAIL}</code>.
       </p>
     </>
   );
