@@ -348,3 +348,9 @@ Because each chunk has 3 replicas in `nodes` mode, the repair loop can rebuild m
 ## Security Documentation
 
 See **[SECURITY.md](SECURITY.md)** for the full cryptographic specification, proxy/header defenses, threat model, and known limitations (including coordinator and database single points of failure).
+
+---
+
+## License
+
+Licensed under the [GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE). Anyone who modifies Vault and runs it as a network service must release their modified source code under the same license.
