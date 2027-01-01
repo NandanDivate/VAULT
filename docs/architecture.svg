@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 430" width="920" height="430" role="img" aria-label="Vault System Architecture">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1b2229"/>
+    </marker>
+    <style>
+      .bg { fill: #f3f4f5; stroke: #c9cdd2; stroke-width: 1; }
+      .box { fill: #ffffff; stroke: #1b2229; stroke-width: 1.5; }
+      .box-muted { fill: #f8f9fa; stroke: #8c939b; stroke-width: 1.25; }
+      .zone { fill: none; stroke: #8c939b; stroke-width: 1; stroke-dasharray: 5 4; }
+      .title { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; font-weight: 700; fill: #111418; }
+      .label { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; font-size: 12px; font-weight: 700; fill: #111418; }
+      .sub { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; font-size: 11px; fill: #4b525a; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10.5px; fill: #4b525a; }
+      .mono-dark { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10.5px; font-weight: 600; fill: #111418; }
+      .line { stroke: #1b2229; stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
+      .divider { stroke: #c9cdd2; stroke-width: 1; }
+    </style>
+  </defs>
+
+  <!-- Outer Frame -->
+  <rect x="0.5" y="0.5" width="919" height="429" class="bg"/>
+  <text x="24" y="30" class="title">VAULT — SYSTEM ARCHITECTURE</text>
+  <text x="896" y="30" text-anchor="end" class="mono">Plaintext never leaves the browser</text>
+  <line x1="24" y1="42" x2="896" y2="42" class="divider"/>
+
+  <!-- Boundary Labels -->
+  <rect x="24" y="60" width="210" height="340" class="zone"/>
+  <text x="36" y="79" class="mono">TRUSTED: USER BROWSER</text>
+
+  <rect x="258" y="60" width="638" height="340" class="zone"/>
+  <text x="270" y="79" class="mono">UNTRUSTED SERVER / STORAGE INFRASTRUCTURE</text>
+
+  <!-- Browser Box -->
+  <rect x="40" y="102" width="178" height="278" class="box"/>
+  <text x="129" y="128" text-anchor="middle" class="label">React + Vite Client</text>
+  <line x1="56" y1="140" x2="202" y2="140" class="divider"/>
+  <text x="56" y="162" class="mono-dark">Web Worker (hash-wasm)</text>
+  <text x="56" y="178" class="sub">Argon2id (64 MiB, t=3, p=1)</text>
+  <text x="56" y="206" class="mono-dark">Web Crypto API</text>
+  <text x="56" y="222" class="sub">HKDF-SHA256 + AES-256-GCM</text>
+  <text x="56" y="238" class="sub">4 MiB chunks, 64 KiB pad</text>
+  <text x="56" y="266" class="mono-dark">In-Memory Keys Only</text>
+  <text x="56" y="282" class="sub">Non-extractable CryptoKey</text>
+  <text x="56" y="298" class="sub">Zero localStorage / IDB</text>
+  <line x1="56" y1="316" x2="202" y2="316" class="divider"/>
+  <text x="129" y="338" text-anchor="middle" class="mono">Sends ONLY ciphertext,</text>
+  <text x="129" y="354" text-anchor="middle" class="mono">wrapped keys &amp; authKey</text>
+
+  <!-- Edge Proxy -->
+  <rect x="282" y="156" width="144" height="120" class="box"/>
+  <text x="354" y="182" text-anchor="middle" class="label">Edge Proxy</text>
+  <line x1="296" y1="194" x2="412" y2="194" class="divider"/>
+  <text x="354" y="214" text-anchor="middle" class="mono-dark">Caddy / CF Pages</text>
+  <text x="354" y="232" text-anchor="middle" class="sub">HTTPS + Strict CSP</text>
+  <text x="354" y="248" text-anchor="middle" class="sub">Same-origin /api/*</text>
+  <text x="354" y="264" text-anchor="middle" class="sub">Only public port</text>
+
+  <!-- Coordinator API -->
+  <rect x="466" y="130" width="166" height="172" class="box"/>
+  <text x="549" y="156" text-anchor="middle" class="label">Coordinator API</text>
+  <line x1="482" y1="168" x2="616" y2="168" class="divider"/>
+  <text x="549" y="188" text-anchor="middle" class="mono-dark">Node.js + Fastify</text>
+  <text x="482" y="210" class="sub">• Argon2id auth hashes</text>
+  <text x="482" y="226" class="sub">• HttpOnly session cookies</text>
+  <text x="482" y="242" class="sub">• Rate limit + IP checks</text>
+  <text x="482" y="258" class="sub">• Origin CSRF + 404 isolation</text>
+  <text x="482" y="274" class="sub">• Quotas + repair + scrub</text>
+  <text x="482" y="290" text-anchor="middle" class="mono">SPOF (single coordinator)</text>
+
+  <!-- PostgreSQL -->
+  <rect x="466" y="324" width="166" height="62" class="box"/>
+  <text x="549" y="348" text-anchor="middle" class="label">PostgreSQL</text>
+  <text x="549" y="365" text-anchor="middle" class="sub">users, sessions, manifests</text>
+  <text x="549" y="379" text-anchor="middle" class="mono">SPOF (needs backups)</text>
+
+  <!-- Storage Mode A: 6 Nodes -->
+  <rect x="676" y="96" width="204" height="148" class="box"/>
+  <text x="778" y="118" text-anchor="middle" class="label">Mode A: 6 Storage Nodes</text>
+  <text x="778" y="133" text-anchor="middle" class="mono">STORAGE_BACKEND=nodes (default)</text>
+  <line x1="690" y1="142" x2="866" y2="142" class="divider"/>
+
+  <rect x="692" y="152" width="54" height="30" class="box-muted"/>
+  <text x="719" y="171" text-anchor="middle" class="mono-dark">node1</text>
+  <rect x="751" y="152" width="54" height="30" class="box-muted"/>
+  <text x="778" y="171" text-anchor="middle" class="mono-dark">node2</text>
+  <rect x="810" y="152" width="54" height="30" class="box-muted"/>
+  <text x="837" y="171" text-anchor="middle" class="mono-dark">node3</text>
+
+  <rect x="692" y="188" width="54" height="30" class="box-muted"/>
+  <text x="719" y="207" text-anchor="middle" class="mono-dark">node4</text>
+  <rect x="751" y="188" width="54" height="30" class="box-muted"/>
+  <text x="778" y="207" text-anchor="middle" class="mono-dark">node5</text>
+  <rect x="810" y="188" width="54" height="30" class="box-muted"/>
+  <text x="837" y="207" text-anchor="middle" class="mono-dark">node6</text>
+
+  <text x="778" y="234" text-anchor="middle" class="mono">3 replicas · survives 2 dead</text>
+
+  <!-- Storage Mode B: S3 Backends -->
+  <rect x="676" y="262" width="204" height="124" class="box"/>
+  <text x="778" y="284" text-anchor="middle" class="label">Mode B: S3 Object Storage</text>
+  <text x="778" y="299" text-anchor="middle" class="mono">STORAGE_BACKEND=s3</text>
+  <line x1="690" y1="308" x2="866" y2="308" class="divider"/>
+  <text x="778" y="328" text-anchor="middle" class="mono-dark">s3: Neon Object Storage</text>
+  <text x="778" y="346" text-anchor="middle" class="sub">Optional multi-S3 via JSON:</text>
+  <text x="778" y="362" text-anchor="middle" class="mono">r2 (Cloudflare) + b2 (Backblaze)</text>
+  <text x="778" y="378" text-anchor="middle" class="mono">Key: chunks/&lt;32-hex-id&gt; only</text>
+
+  <!-- Arrows -->
+  <line x1="218" y1="216" x2="280" y2="216" class="line"/>
+  <text x="249" y="206" text-anchor="middle" class="mono">HTTPS</text>
+
+  <line x1="426" y1="216" x2="464" y2="216" class="line"/>
+  <text x="445" y="206" text-anchor="middle" class="mono">API</text>
+
+  <line x1="549" y1="302" x2="549" y2="322" class="line"/>
+
+  <line x1="632" y1="184" x2="674" y2="174" class="line"/>
+  <line x1="632" y1="248" x2="674" y2="316" class="line"/>
+</svg>

@@ -40,6 +40,8 @@ Upload any file from your browser (0 bytes to 100 MiB). Your browser splits it i
 
 ## How It Works (Plain English)
 
+![Vault Zero-Knowledge Key and File Encryption Flow](docs/crypto-flow.svg)
+
 1. **You enter your password.** Your browser runs **Argon2id** (64 MiB memory, 3 iterations) in a background Web Worker to derive a master key. Your password never leaves the browser.
 2. **One master key splits into two.** Using **HKDF-SHA256**, the browser derives:
    - `authKey` — sent to the server only to prove who you are (the server hashes it again with Argon2id).
@@ -74,6 +76,8 @@ Upload any file from your browser (0 bytes to 100 MiB). Your browser splits it i
 ---
 
 ## Architecture
+
+![Vault System Architecture](docs/architecture.svg)
 
 ### Mode A: Self-Hosted 6-Node Cluster (`STORAGE_BACKEND=nodes`, default)
 

@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 340" width="920" height="340" role="img" aria-label="Vault Zero-Knowledge Cryptography Flow">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1b2229"/>
+    </marker>
+    <style>
+      .bg { fill: #f3f4f5; stroke: #c9cdd2; stroke-width: 1; }
+      .box { fill: #ffffff; stroke: #1b2229; stroke-width: 1.5; }
+      .box-accent { fill: #1b2229; stroke: #1b2229; stroke-width: 1.5; }
+      .title { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; font-weight: 700; fill: #111418; }
+      .label { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; font-size: 12px; font-weight: 700; fill: #111418; }
+      .label-inv { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; font-size: 12px; font-weight: 700; fill: #ffffff; }
+      .sub { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; font-size: 11px; fill: #4b525a; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10.5px; fill: #4b525a; }
+      .mono-inv { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10px; fill: #d0d5da; }
+      .mono-dark { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10.5px; font-weight: 600; fill: #111418; }
+      .line { stroke: #1b2229; stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
+      .divider { stroke: #c9cdd2; stroke-width: 1; }
+    </style>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="919" height="339" class="bg"/>
+  <text x="24" y="30" class="title">VAULT — ZERO-KNOWLEDGE KEY &amp; FILE ENCRYPTION FLOW</text>
+  <text x="896" y="30" text-anchor="end" class="mono">AES-256-GCM · 128-bit tag · 12-byte random IV</text>
+  <line x1="24" y1="42" x2="896" y2="42" class="divider"/>
+
+  <!-- Row 1: Account Key Hierarchy -->
+  <text x="24" y="68" class="mono-dark">1. ACCOUNT KEY DERIVATION (BROWSER)</text>
+
+  <rect x="24" y="82" width="136" height="58" class="box"/>
+  <text x="92" y="106" text-anchor="middle" class="label">Password + Salt</text>
+  <text x="92" y="124" text-anchor="middle" class="mono">≥ 12 chars · 16B salt</text>
+
+  <rect x="192" y="82" width="146" height="58" class="box"/>
+  <text x="265" y="106" text-anchor="middle" class="label">Argon2id Worker</text>
+  <text x="265" y="124" text-anchor="middle" class="mono">64 MiB · t=3 · p=1</text>
+
+  <rect x="370" y="82" width="118" height="58" class="box"/>
+  <text x="429" y="106" text-anchor="middle" class="label">HKDF-SHA256</text>
+  <text x="429" y="124" text-anchor="middle" class="mono">domain-separated</text>
+
+  <rect x="524" y="64" width="174" height="44" class="box"/>
+  <text x="611" y="83" text-anchor="middle" class="mono-dark">authKey (fs/v1/auth)</text>
+  <text x="611" y="99" text-anchor="middle" class="sub">Sent to API → Argon2id hashed</text>
+
+  <rect x="524" y="116" width="174" height="44" class="box"/>
+  <text x="611" y="135" text-anchor="middle" class="mono-dark">kek (fs/v1/kek)</text>
+  <text x="611" y="151" text-anchor="middle" class="sub">Stays in browser memory</text>
+
+  <rect x="734" y="82" width="162" height="58" class="box-accent"/>
+  <text x="815" y="106" text-anchor="middle" class="label-inv">vaultKey (32B rand)</text>
+  <text x="815" y="124" text-anchor="middle" class="mono-inv">AAD: fs/v1/vault+userId</text>
+
+  <line x1="160" y1="111" x2="190" y2="111" class="line"/>
+  <line x1="338" y1="111" x2="368" y2="111" class="line"/>
+  <path d="M 488 100 L 506 100 L 506 86 L 522 86" class="line"/>
+  <path d="M 488 122 L 506 122 L 506 138 L 522 138" class="line"/>
+  <line x1="698" y1="138" x2="732" y2="120" class="line"/>
+
+  <line x1="24" y1="184" x2="896" y2="184" class="divider"/>
+
+  <!-- Row 2: File Encryption -->
+  <text x="24" y="210" class="mono-dark">2. PER-FILE ENCRYPTION &amp; PADDING (BROWSER)</text>
+
+  <rect x="24" y="226" width="146" height="86" class="box"/>
+  <text x="97" y="252" text-anchor="middle" class="label">Plaintext File</text>
+  <text x="97" y="270" text-anchor="middle" class="sub">0 B to 100 MiB</text>
+  <text x="97" y="286" text-anchor="middle" class="mono">filename, mime, size</text>
+  <text x="97" y="302" text-anchor="middle" class="mono">new random fileId</text>
+
+  <rect x="206" y="226" width="160" height="86" class="box"/>
+  <text x="286" y="252" text-anchor="middle" class="label">Chunk &amp; Pad</text>
+  <text x="286" y="270" text-anchor="middle" class="sub">Split into 4 MiB chunks</text>
+  <text x="286" y="286" text-anchor="middle" class="mono">Last chunk zero-padded</text>
+  <text x="286" y="302" text-anchor="middle" class="mono">to 64 KiB (min 64 KiB)</text>
+
+  <rect x="402" y="226" width="224" height="86" class="box"/>
+  <text x="514" y="248" text-anchor="middle" class="label">AES-256-GCM (fileKey, 32B)</text>
+  <line x1="418" y1="258" x2="610" y2="258" class="divider"/>
+  <text x="418" y="276" class="mono-dark">Chunks:</text>
+  <text x="468" y="276" class="mono">fs/v1/chunk+id+idx+n</text>
+  <text x="418" y="294" class="mono-dark">Meta:</text>
+  <text x="468" y="294" class="mono">fs/v1/meta+fileId</text>
+
+  <rect x="662" y="226" width="234" height="86" class="box"/>
+  <text x="779" y="248" text-anchor="middle" class="label">Uploaded (Ciphertext Only)</text>
+  <line x1="678" y1="258" x2="880" y2="258" class="divider"/>
+  <text x="678" y="276" class="mono-dark">IV || ct || tag</text>
+  <text x="776" y="276" class="mono">+ X-Chunk-SHA256</text>
+  <text x="678" y="294" class="mono-dark">wrappedFileKey:</text>
+  <text x="780" y="294" class="mono">GCM(vaultKey, fk)</text>
+
+  <line x1="170" y1="269" x2="204" y2="269" class="line"/>
+  <line x1="366" y1="269" x2="400" y2="269" class="line"/>
+  <line x1="626" y1="269" x2="660" y2="269" class="line"/>
+  <path d="M 815 140 L 815 224" class="line"/>
+</svg>
