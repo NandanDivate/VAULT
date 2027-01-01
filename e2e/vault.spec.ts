@@ -19,6 +19,7 @@ test('register, confirm recovery key, upload, reload locks vault, login, downloa
   await page.getByLabel('Email').fill(email);
   await page.getByLabel(/^Password \(/).fill(password);
   await page.getByLabel('Confirm password').fill(password);
+  await page.getByLabel('Accept Terms of Service').check();
   await page.getByRole('button', { name: 'Continue' }).click();
 
   // Recovery key shown once

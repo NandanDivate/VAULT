@@ -590,6 +590,105 @@ p.muted {
   margin-top: 1.5rem;
 }
 
+.wordmark-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.site-footer {
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  padding: 0.9rem 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem 1.5rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+.footer-meta {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.legal-panel {
+  max-width: 780px;
+  margin: 0 auto;
+}
+
+.legal-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.legal-tabs {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  font-size: 0.84rem;
+}
+
+.legal-tabs .active-link {
+  background: var(--accent);
+  color: var(--accent-text);
+  text-decoration: none;
+  padding: 0.15rem 0.45rem;
+  border-radius: var(--radius);
+}
+
+.legal-doc {
+  line-height: 1.6;
+  font-size: 0.92rem;
+}
+
+.legal-doc h1 {
+  margin-top: 0.5rem;
+  margin-bottom: 0.75rem;
+  font-size: 1.35rem;
+}
+
+.legal-doc h2 {
+  margin-top: 1.4rem;
+  margin-bottom: 0.45rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.88rem;
+}
+
+.legal-doc p,
+.legal-doc ul {
+  margin: 0 0 0.75rem;
+}
+
+.legal-doc ul {
+  padding-left: 1.25rem;
+}
+
+.legal-doc li {
+  margin-bottom: 0.3rem;
+}
+
+.legal-doc code {
+  font-family: var(--mono);
+  font-size: 0.83rem;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.05rem 0.3rem;
+}
+
 @media (max-width: 640px) {
   .auth-card {
     padding: 1.4rem;

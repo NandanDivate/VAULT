@@ -13,9 +13,22 @@ import {
   type DecryptedFileItem,
   type VaultSession
 } from './cryptoClient';
+import { LegalPage, type LegalPageId } from './LegalPages';
 
 type Screen = 'login' | 'register' | 'recovery' | 'files' | 'settings';
 type SortMode = 'date-desc' | 'name-asc' | 'size-desc';
+
+const LEGAL_HASH_MAP: Record<string, LegalPageId> = {
+  '#/privacy': 'privacy',
+  '#/terms': 'terms',
+  '#/cookies': 'cookies',
+  '#/acceptable-use': 'acceptable-use',
+  '#/security': 'security'
+};
+
+function parseLegalHash(): LegalPageId | null {
+  return LEGAL_HASH_MAP[window.location.hash] ?? null;
+}
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return '0 B';
@@ -27,8 +40,10 @@ function formatBytes(bytes: number): string {
 
 export function App() {
   const [screen, setScreen] = useState<Screen>('login');
+  const [legalPage, setLegalPage] = useState<LegalPageId | null>(() => parseLegalHash());
   const [session, setSession] = useState<VaultSession | null>(null);
   const [registrationEnabled, setRegistrationEnabled] = useState(true);
+  const [termsAccepted, setTermsAccepted] = useState(false);
 
   // Global status banners
   const [error, setError] = useState<string | null>(null);
@@ -88,7 +103,23 @@ export function App() {
       .authConfig()
       .then((cfg) => setRegistrationEnabled(cfg.registrationEnabled))
       .catch(() => {});
+    const onHashChange = () => setLegalPage(parseLegalHash());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
+
+  const openLegal = (page: LegalPageId) => {
+    window.location.hash = `#/${page}`;
+    setLegalPage(page);
+    window.scrollTo(0, 0);
+  };
+
+  const closeLegal = () => {
+    if (window.location.hash) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+    setLegalPage(null);
+  };
 
   useEffect(() => {
     if (session && screen === 'files') {
@@ -129,6 +160,10 @@ export function App() {
     }
     if (password !== confirmPassword) {
       setError('Passwords do not match.');
+      return;
+    }
+    if (!termsAccepted) {
+      setError('Please accept the Terms of Service and Acceptable Use Policy to continue.');
       return;
     }
     setBusy(true);
@@ -408,6 +443,52 @@ export function App() {
     return sorted;
   }, [files, searchQuery, sortMode]);
 
+  const legalFooter = (
+    <footer className="site-footer">
+      <nav className="footer-links" aria-label="Legal">
+        <button type="button" className="link-btn" onClick={() => openLegal('privacy')}>
+          Privacy Policy
+        </button>
+        <button type="button" className="link-btn" onClick={() => openLegal('terms')}>
+          Terms of Service
+        </button>
+        <button type="button" className="link-btn" onClick={() => openLegal('cookies')}>
+          Cookie Policy
+        </button>
+        <button type="button" className="link-btn" onClick={() => openLegal('acceptable-use')}>
+          Acceptable Use
+        </button>
+        <button type="button" className="link-btn" onClick={() => openLegal('security')}>
+          Security
+        </button>
+      </nav>
+      <span className="footer-meta">Strictly necessary session cookie only · No tracking or analytics</span>
+    </footer>
+  );
+
+  if (legalPage) {
+    return (
+      <div className="app-shell">
+        <header className="topbar">
+          <div className="topbar-inner">
+            <button
+              type="button"
+              className="wordmark wordmark-btn"
+              onClick={closeLegal}
+            >
+              Vault
+            </button>
+            <button type="button" className="btn btn-sm btn-secondary" onClick={closeLegal}>
+              Return to app
+            </button>
+          </div>
+        </header>
+        <LegalPage page={legalPage} onBack={closeLegal} onNavigate={openLegal} />
+        {legalFooter}
+      </div>
+    );
+  }
+
   if (!session) {
     return (
       <div className="app-shell">
@@ -536,7 +617,46 @@ export function App() {
                     onChange={(e) => setConfirmPassword(e.target.value)}
                   />
                 </div>
-                <button type="submit" className="btn btn-primary btn-full" disabled={busy}>
+                <label className="checkbox-row">
+                  <input
+                    type="checkbox"
+                    checked={termsAccepted}
+                    onChange={(e) => setTermsAccepted(e.target.checked)}
+                    aria-label="Accept Terms of Service"
+                  />
+                  <span>
+                    I agree to the{' '}
+                    <button
+                      type="button"
+                      className="link-btn"
+                      onClick={() => openLegal('terms')}
+                    >
+                      Terms of Service
+                    </button>{' '}
+                    and{' '}
+                    <button
+                      type="button"
+                      className="link-btn"
+                      onClick={() => openLegal('acceptable-use')}
+                    >
+                      Acceptable Use Policy
+                    </button>
+                    , and have read the{' '}
+                    <button
+                      type="button"
+                      className="link-btn"
+                      onClick={() => openLegal('privacy')}
+                    >
+                      Privacy Policy
+                    </button>
+                    .
+                  </span>
+                </label>
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-full"
+                  disabled={busy || !termsAccepted}
+                >
                   {busy ? 'Generating keys...' : 'Continue'}
                 </button>
                 <div className="auth-links">
@@ -696,6 +816,7 @@ export function App() {
             )}
           </div>
         </main>
+        {legalFooter}
       </div>
     );
   }
@@ -1034,6 +1155,7 @@ export function App() {
           Encryption keys exist in memory only. Reloading this page locks the vault and requires sign-in.
         </p>
       </main>
+      {legalFooter}
     </div>
   );
 }
