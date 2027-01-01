@@ -354,7 +354,8 @@ export function registerAuthRoutes(
       quotaBytes: config.userQuotaBytes,
       poolUsedBytesRounded,
       poolQuotaBytes: config.totalStorageBytes,
-      maxFileSizeBytes: config.maxFileSizeBytes
+      maxFileSizeBytes: config.maxFileSizeBytes,
+      isAdmin: (config.adminEmails ?? []).includes(session.email.toLowerCase())
     });
   });
 

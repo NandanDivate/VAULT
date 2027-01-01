@@ -5,6 +5,7 @@ import type { AppConfig } from './config.js';
 import type { DbClient } from './db.js';
 import { registerAuthRoutes } from './auth.js';
 import { registerFileRoutes } from './files.js';
+import { registerAdminRoutes } from './admin.js';
 import { MaintenanceCoordinator } from './maintenance.js';
 import { StorageNodeClient, type BlobStorageClient } from './nodes.js';
 import { MultiS3StorageNodeClient, S3StorageNodeClient } from './s3-node.js';
@@ -114,6 +115,7 @@ export async function createVaultApp(
 
   registerAuthRoutes(app, db, config, limiter);
   registerFileRoutes(app, db, config, nodeClient);
+  registerAdminRoutes(app, db, config, nodeClient);
 
   if (!config.disableBackgroundLoops) {
     void maintenance.runHeartbeatCycle().catch(() => {});

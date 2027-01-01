@@ -41,6 +41,49 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+export interface AdminStatusResponse {
+  overview: {
+    totalAccounts: number;
+    maxAccounts: number;
+    registrationEnabled: boolean;
+    activeSessions: number;
+    files: { ready: number; pending: number; deleting: number };
+    totalChunks: number;
+    totalUsedBytes: number;
+    totalStorageBytes: number;
+  };
+  config: {
+    storageBackend: string;
+    replicaCount: number;
+    minWriteReplicas: number;
+    heartbeatIntervalMs: number;
+    nodeDeadAfterMs: number;
+    repairIntervalMs: number;
+    scrubIntervalMs: number;
+    scrubByteBudgetBytes: number;
+    allowS3Scrub: boolean;
+    userQuotaBytes: number;
+    maxFileSizeBytes: number;
+  };
+  nodes: Array<{
+    id: string;
+    url: string;
+    status: string;
+    lastHeartbeat: string | null;
+    usedBytes: number;
+    replicas: { healthy: number; corrupt: number; missing: number; deleting: number };
+  }>;
+  users: Array<{
+    id: string;
+    email: string;
+    createdAt: string;
+    fileCount: number;
+    usedBytes: number;
+    sessionCount: number;
+    isSelf: boolean;
+  }>;
+}
+
 export const api = {
   authConfig() {
     return requestJson<{ registrationEnabled: boolean }>('/auth/config');
@@ -90,7 +133,19 @@ export const api = {
       poolUsedBytesRounded: number;
       poolQuotaBytes: number;
       maxFileSizeBytes: number;
+      isAdmin?: boolean;
     }>('/auth/me');
+  },
+
+  adminStatus() {
+    return requestJson<AdminStatusResponse>('/admin/status');
+  },
+
+  adminDeleteUser(userId: string) {
+    return requestJson<{ id: string; status: string; pendingReplicas: number }>(
+      `/admin/users/${encodeURIComponent(userId)}`,
+      { method: 'DELETE' }
+    );
   },
 
   changePassword(payload: {

@@ -286,6 +286,7 @@ All limits and intervals are configured via environment variables (see [.env.exa
 | `SCRUB_BYTE_BUDGET_BYTES` | `104857600` (`0` for `s3`) | Max bytes read per scrub cycle (`0` disables background scrubbing; downloads still verify SHA-256) |
 | `REGISTRATION_ENABLED` | `true` | Set `false` to disable open registration (`403`) |
 | `MAX_ACCOUNTS` | `50` | Atomic cap on total accounts (`0` = unlimited) |
+| `ADMIN_EMAILS` | *(empty)* | Comma-separated owner email(s) allowed to view the hidden owner status panel (`/admin/*` returns `404` to everyone else) |
 | `TRUSTED_PROXIES` | *(empty)* | Explicit trusted proxy IPs/CIDRs (e.g. Caddy's Docker network; never `trustProxy: true`) |
 | `PROXY_SHARED_SECRET` | *(unset)* | Shared secret (≥ 32 chars) between Cloudflare Pages Function and Render API |
 | `PUBLIC_ORIGIN` | `https://localhost` | Allowed `Origin` header(s) for CSRF checks (comma-separated) |

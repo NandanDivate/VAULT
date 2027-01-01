@@ -36,6 +36,8 @@ export interface AppConfig {
   totalStorageBytes: number;
   registrationEnabled?: boolean;
   maxAccounts?: number;
+  /** Normalized lowercase email addresses permitted to access /admin/* routes (hidden as 404 otherwise). */
+  adminEmails?: string[];
   /** Explicit trusted proxy IPs/CIDRs (e.g. Docker internal network for Caddy). Empty = false (never true). */
   trustedProxies?: string[];
   /** Shared secret verified on X-Vault-Proxy-Secret from Cloudflare Pages Function before trusting X-Vault-Client-IP. */
@@ -211,6 +213,12 @@ export function loadConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AppConf
     .map((s) => s.trim())
     .filter(Boolean);
 
+  const adminEmailsRaw = env['ADMIN_EMAILS'] ?? '';
+  const adminEmails = adminEmailsRaw
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+
   const proxySharedSecret = env['PROXY_SHARED_SECRET'] || undefined;
   if (proxySharedSecret !== undefined && proxySharedSecret.length < 32) {
     throw new Error('PROXY_SHARED_SECRET must be at least 32 characters when set');
@@ -240,6 +248,7 @@ export function loadConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AppConf
     totalStorageBytes: parseIntEnv(env['TOTAL_STORAGE_BYTES'], DEFAULT_TOTAL_STORAGE_BYTES),
     registrationEnabled: env['REGISTRATION_ENABLED'] !== 'false',
     maxAccounts: parseNonNegativeIntEnv(env['MAX_ACCOUNTS'], DEFAULT_MAX_ACCOUNTS),
+    adminEmails,
     trustedProxies,
     proxySharedSecret,
     storageBackend,

@@ -14,8 +14,9 @@ import {
   type VaultSession
 } from './cryptoClient';
 import { LegalPage, type LegalPageId } from './LegalPages';
+import { AdminPanel } from './AdminPanel';
 
-type Screen = 'login' | 'register' | 'recovery' | 'files' | 'settings';
+type Screen = 'login' | 'register' | 'recovery' | 'files' | 'settings' | 'admin';
 type SortMode = 'date-desc' | 'name-asc' | 'size-desc';
 
 const LEGAL_HASH_MAP: Record<string, LegalPageId> = {
@@ -44,6 +45,7 @@ export function App() {
   const [session, setSession] = useState<VaultSession | null>(null);
   const [registrationEnabled, setRegistrationEnabled] = useState(true);
   const [termsAccepted, setTermsAccepted] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   // Global status banners
   const [error, setError] = useState<string | null>(null);
@@ -94,6 +96,7 @@ export function App() {
     setPoolUsedBytesRounded(me.poolUsedBytesRounded);
     setPoolQuotaBytes(me.poolQuotaBytes);
     setMaxFileSizeBytes(me.maxFileSizeBytes);
+    setIsAdmin(Boolean(me.isAdmin));
     const decrypted = await decryptFileList(activeSession, list.files);
     setFiles(decrypted);
   }, []);
@@ -246,6 +249,7 @@ export function App() {
     }
     setSession(null);
     setFiles([]);
+    setIsAdmin(false);
     setScreen('login');
   };
 
@@ -856,6 +860,18 @@ export function App() {
             >
               Settings
             </button>
+            {isAdmin && (
+              <button
+                type="button"
+                className={`btn btn-sm ${screen === 'admin' ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => {
+                  clearFeedback();
+                  setScreen('admin');
+                }}
+              >
+                Status
+              </button>
+            )}
             <button type="button" className="btn btn-sm btn-secondary" onClick={handleLogout}>
               Log out
             </button>
@@ -1099,6 +1115,8 @@ export function App() {
             </section>
           </>
         )}
+
+        {screen === 'admin' && isAdmin && <AdminPanel />}
 
         {screen === 'settings' && (
           <section className="panel" style={{ maxWidth: 520, margin: '0 auto' }}>
